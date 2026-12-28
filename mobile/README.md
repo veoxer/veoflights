@@ -1,8 +1,8 @@
-# Flight Scanner for Android and iOS
+# VeoFlights for Android and iOS
 
-A Flutter app that uses the Flight Scanner server: month and exact-date search, price alerts, and notifications. It is available in English, French, and Arabic.
+A Flutter app that uses the VeoFlights server: month and exact-date search, price alerts, notifications, accounts, and the server settings for administrators. It is available in English, French, and Arabic.
 
-The app identifier is `com.veoxer.flightscanner` on both platforms. To use another one, change it everywhere before you create anything in Firebase or App Store Connect.
+The app identifier is `com.veoxer.veoflights` on both platforms. To use another one, change it everywhere before you create anything in Firebase or App Store Connect.
 
 ## Run It
 
@@ -22,7 +22,7 @@ flutter test
 
 ## Firebase
 
-1. In your Firebase project, add an Android app and an iOS app, both with the identifier `com.veoxer.flightscanner`.
+1. In your Firebase project, add an Android app and an iOS app, both with the identifier `com.veoxer.veoflights`.
 2. Download `google-services.json` and `GoogleService-Info.plist`. Do not add them to the project. Copy these values into `config.json`:
 
 | `config.json` | `google-services.json` | `GoogleService-Info.plist` |
@@ -43,7 +43,7 @@ The **iOS TestFlight** workflow in GitHub Actions builds the app on a Mac and up
 
 Once, on Apple's sites:
 
-1. Register the App ID `com.veoxer.flightscanner` with **Push Notifications** turned on.
+1. Register the App ID `com.veoxer.veoflights` with **Push Notifications** turned on.
 2. Register at least one iPhone under **Devices**. Apple refuses automatic signing for a team that has none.
 3. In App Store Connect, create the app with that identifier.
 4. In App Store Connect, open **Users and Access > Integrations > App Store Connect API** and create a team key with the **Admin** role. Cloud signing needs that role. Download the `.p8` file.

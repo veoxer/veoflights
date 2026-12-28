@@ -1,5 +1,9 @@
-import 'package:flight_scanner/api.dart';
-import 'package:flight_scanner/models.dart';
+import 'package:veoflights/api.dart';
+import 'package:veoflights/main.dart';
+import 'package:veoflights/models.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
 
 const tokens = {'tokenType': 'Bearer', 'accessToken': 'access', 'expiresIn': 3600, 'refreshToken': 'refresh'};
 
@@ -33,3 +37,15 @@ final marchJson = {
 };
 
 final march = FareCalendar.fromJson(marchJson);
+
+/// Starts the app on a small phone.
+Future<void> openApp(WidgetTester tester, Map<String, String> stored, MockClientHandler handler) async {
+  tester.view
+    ..physicalSize = const Size(360, 740)
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final app = AppState(Api(baseUrl: 'https://example.test', store: MemoryStore(stored), client: MockClient(handler)));
+  await app.start();
+  await tester.pumpWidget(VeoFlightsApp(app));
+  await tester.pumpAndSettle();
+}

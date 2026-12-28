@@ -42,10 +42,6 @@ public sealed class PriceAlert
     public decimal TargetPrice { get; set; }
     public decimal? MaxTargetPrice { get; set; }
     public decimal? MinTargetPrice { get; set; }
-    public bool NotifyByPush { get; set; } = true;
-    public bool NotifyByEmail { get; set; } = true;
-    public bool NotifyByWhatsApp { get; set; }
-    public string? WhatsAppTo { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? LastCheckedAt { get; set; }

@@ -25,7 +25,7 @@ class Config {
       appId: appId,
       messagingSenderId: _senderId,
       projectId: _projectId,
-      iosBundleId: isIos ? 'com.veoxer.flightscanner' : null,
+      iosBundleId: isIos ? 'com.veoxer.veoflights' : null,
     );
   }
 }

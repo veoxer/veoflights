@@ -17,12 +17,6 @@ namespace FlightScanner.Features.Mobile;
 public static class MobileApi
 {
     public const string TokenPolicy = "MobileToken";
-    public const string CookieOrTokenPolicy = "CookieOrToken";
-
-    public static PushMessage TestMessage() => new(
-        "Flight Scanner",
-        UiText.T("TestPushBody"),
-        new Dictionary<string, string> { ["type"] = "test" });
 
     public static void MapMobileApi(this IEndpointRouteBuilder app)
     {
@@ -42,6 +36,9 @@ public static class MobileApi
         api.MapPost("/devices", RegisterDeviceAsync);
         api.MapPost("/devices/unregister", UnregisterDeviceAsync);
         api.MapPost("/devices/test", SendTestPushAsync);
+
+        AccountApi.Map(auth, api);
+        AdminApi.Map(api);
     }
 
     private static async Task<IResult> LoginAsync(MobileLogin input, SignInManager<ApplicationUser> signInManager)
@@ -62,7 +59,9 @@ public static class MobileApi
             }
 
             var code = input.TwoFactorCode.Replace(" ", "").Replace("-", "");
-            result = await signInManager.TwoFactorAuthenticatorSignInAsync(code, isPersistent: false, rememberClient: false);
+            result = code.Length == 6
+                ? await signInManager.TwoFactorAuthenticatorSignInAsync(code, isPersistent: false, rememberClient: false)
+                : await signInManager.TwoFactorRecoveryCodeSignInAsync(input.TwoFactorCode.Trim());
         }
 
         return result.Succeeded
@@ -87,13 +86,18 @@ public static class MobileApi
         return Results.SignIn(await signInManager.CreateUserPrincipalAsync(user), authenticationScheme: IdentityConstants.BearerScheme);
     }
 
-    private static async Task<IResult> GetProfileAsync(ClaimsPrincipal principal, IDbContextFactory<ApplicationDbContext> dbFactory, CancellationToken cancellationToken)
+    private static async Task<IResult> GetProfileAsync(ClaimsPrincipal principal, UserManager<ApplicationUser> users)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(item => item.Id == UserId(principal), cancellationToken);
-        return user is null
+        return await users.GetUserAsync(principal) is not { } user
             ? Results.NotFound()
-            : Results.Ok(new { user.Email, user.DisplayName, Culture = user.PreferredCulture });
+            : Results.Ok(new
+            {
+                user.Email,
+                user.DisplayName,
+                Culture = user.PreferredCulture,
+                IsAdmin = await users.IsInRoleAsync(user, "Admin"),
+                user.TwoFactorEnabled
+            });
     }
 
     private static async Task<IResult> SetCultureAsync(MobileCulture input, ClaimsPrincipal principal, IDbContextFactory<ApplicationDbContext> dbFactory, CancellationToken cancellationToken)
@@ -257,7 +261,8 @@ public static class MobileApi
 
     private static async Task<IResult> SendTestPushAsync(ClaimsPrincipal principal, IPushSender pushSender, CancellationToken cancellationToken)
     {
-        var result = await pushSender.SendToUserAsync(UserId(principal), TestMessage(), cancellationToken);
+        var message = new PushMessage("VeoFlights", UiText.T("TestPushBody"), new Dictionary<string, string> { ["type"] = "test" });
+        var result = await pushSender.SendToUserAsync(UserId(principal), message, cancellationToken);
         return result.Status == PushStatus.Sent
             ? Results.NoContent()
             : Error(result.Status == PushStatus.NoDevices ? "PushNoDevices" : "PushFailed", StatusCodes.Status409Conflict);
@@ -369,7 +374,7 @@ public static class MobileApi
 
     private static string UserId(ClaimsPrincipal principal) => principal.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
-    private static IResult Error(string key, int statusCode = StatusCodes.Status400BadRequest) =>
+    internal static IResult Error(string key, int statusCode = StatusCodes.Status400BadRequest) =>
         Results.Json(new { error = key, message = UiText.T(key) }, statusCode: statusCode);
 }
 

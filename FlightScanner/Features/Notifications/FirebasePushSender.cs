@@ -19,6 +19,9 @@ public sealed record PushResult(PushStatus Status, string? Error = null);
 public interface IPushSender
 {
     Task<PushResult> SendToUserAsync(string userId, PushMessage message, CancellationToken cancellationToken = default);
+
+    /// <summary>The Firebase project notifications are sent from, or null when no usable key is set.</summary>
+    Task<string?> GetProjectIdAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>Sends push notifications to the Android and iOS apps through Firebase Cloud Messaging.</summary>
@@ -118,6 +121,31 @@ public sealed class FirebasePushSender(
         }
     }
 
+    private static string DecodeBase64(string value)
+    {
+        try
+        {
+            return Encoding.UTF8.GetString(Convert.FromBase64String(value)).TrimStart('\uFEFF');
+        }
+        catch (FormatException)
+        {
+            return "";
+        }
+    }
+
+    public async Task<string?> GetProjectIdAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var key = await LoadServiceAccountAsync(db, cancellationToken);
+        if (key == "" || ValidateServiceAccount(key) is not null)
+        {
+            return null;
+        }
+
+        using var document = JsonDocument.Parse(key);
+        return document.RootElement.GetProperty("project_id").GetString();
+    }
+
     private async Task<string> LoadServiceAccountAsync(ApplicationDbContext db, CancellationToken cancellationToken)
     {
         var setting = await db.IntegrationSettings.AsNoTracking()
@@ -128,13 +156,20 @@ public sealed class FirebasePushSender(
             return saved;
         }
 
+        // Base64 is accepted because it survives being pasted in a one-line field, such as Portainer's.
+        var configured = configuration["FIREBASE_SERVICE_ACCOUNT_JSON"]?.Trim();
+        if (!string.IsNullOrEmpty(configured))
+        {
+            return configured.StartsWith('{') ? configured : DecodeBase64(configured);
+        }
+
         var path = configuration["FIREBASE_SERVICE_ACCOUNT_PATH"];
         return !string.IsNullOrWhiteSpace(path) && File.Exists(path)
             ? await File.ReadAllTextAsync(path, cancellationToken)
             : "";
     }
 
-    // One Firebase app per key, so replacing the key in the admin page takes effect without a restart.
+    // One Firebase app per key, so replacing the key in the app takes effect without a restart.
     private static FirebaseApp GetApp(string serviceAccount)
     {
         var name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(serviceAccount)))[..16];

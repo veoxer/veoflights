@@ -144,7 +144,7 @@ class _SearchScreenState extends State<SearchScreen> {
         title: const Row(children: [
           BrandMark(),
           SizedBox(width: 10),
-          Text('Flight Scanner', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          Text('VeoFlights', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
         ]),
       ),
       body: ListView(padding: const EdgeInsets.all(16), children: [

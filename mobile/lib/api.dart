@@ -64,6 +64,26 @@ class Api {
     await _saveTokens(json as Map<String, dynamic>);
   }
 
+  Future<void> register(String name, String email, String password) async {
+    final json =
+        await _send('POST', '/api/mobile/auth/register', body: {'displayName': name, 'email': email, 'password': password});
+    await _saveTokens(json as Map<String, dynamic>);
+  }
+
+  Future<void> forgotPassword(String email) =>
+      _send('POST', '/api/mobile/auth/password/forgot', body: {'email': email});
+  Future<void> resetPassword(String email, String code, String password) =>
+      _send('POST', '/api/mobile/auth/password/reset', body: {'email': email, 'code': code, 'password': password});
+
+  /// These two sign out the other phones, so the server answers with new tokens for this one.
+  Future<void> changePassword(String current, String password) async => _saveTokens(
+      await _post('/api/mobile/me/password', {'currentPassword': current, 'newPassword': password})
+          as Map<String, dynamic>);
+  Future<void> turnOffTwoStep(String password) async => _saveTokens(
+      await _post('/api/mobile/me/two-factor/disable', {'password': password}) as Map<String, dynamic>);
+
+  Future<void> deleteAccount(String password) => _post('/api/mobile/me/delete', {'password': password});
+
   Future<void> logout() async {
     _accessToken = _refreshToken = null;
     await store.write('refreshToken', null);
@@ -113,11 +133,49 @@ class Api {
       _post('/api/mobile/devices/unregister', {'token': token, 'platform': platform});
   Future<void> sendTestPush() => _post('/api/mobile/devices/test');
 
+  Future<AdminSettings> adminSettings() async => AdminSettings.fromJson(await _get('/api/mobile/admin/settings'));
+  Future<void> saveFlights({required bool enabled, required int scanMinutes}) =>
+      _put('/api/mobile/admin/flights', {'enabled': enabled, 'scanMinutes': scanMinutes});
+  Future<List<ApiKey>> apiKeys() async => [
+        for (final item in await _authorized('GET', '/api/mobile/admin/flights/keys') as List)
+          ApiKey.fromJson(item as Map<String, dynamic>)
+      ];
+  Future<void> addApiKey(String key) => _post('/api/mobile/admin/flights/keys', {'keys': key});
+  Future<void> deleteApiKey(String id) => _authorized('DELETE', '/api/mobile/admin/flights/keys/$id');
+  Future<void> saveTravelpayouts(String token) => _put('/api/mobile/admin/travelpayouts', {'value': token});
+  Future<void> saveFirebase(String key) => _put('/api/mobile/admin/firebase', {'value': key});
+  Future<void> saveLimits({required int all, required int month, required int dates}) => _put('/api/mobile/admin/limits',
+      {'maxAlertsPerUser': all, 'maxFlexibleAlertsPerUser': month, 'maxSpecificAlertsPerUser': dates});
+  Future<void> saveMail(
+          {required String host,
+          required int port,
+          required String from,
+          required String user,
+          required String password,
+          required bool tls}) =>
+      _put('/api/mobile/admin/email', {
+        'smtpHost': host,
+        'smtpPort': port,
+        'useStartTls': tls,
+        'fromAddress': from,
+        'userName': user,
+        'password': password,
+      });
+  Future<List<ServerUser>> users() async => [
+        for (final item in await _authorized('GET', '/api/mobile/admin/users') as List)
+          ServerUser.fromJson(item as Map<String, dynamic>)
+      ];
+  Future<void> createUser(String name, String email, String password, bool admin) => _post('/api/mobile/admin/users',
+      {'displayName': name, 'email': email, 'password': password, 'isAdmin': admin});
+  Future<void> updateUser(String id, {bool? admin, bool? locked}) =>
+      _put('/api/mobile/admin/users/$id', {'isAdmin': admin, 'isLocked': locked});
+
   static List<Offer> _offers(Object? json) =>
       [for (final item in json as List) Offer.fromJson(item as Map<String, dynamic>)];
 
   Future<Map<String, dynamic>> _get(String path) async => await _authorized('GET', path) as Map<String, dynamic>;
   Future<Object?> _post(String path, [Object? body]) => _authorized('POST', path, body: body);
+  Future<Object?> _put(String path, Object body) => _authorized('PUT', path, body: body);
 
   Future<Object?> _authorized(String method, String path, {Map<String, String>? query, Object? body}) async {
     if (_accessToken == null || DateTime.now().isAfter(_expiresAt)) await _refresh();

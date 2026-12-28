@@ -26,7 +26,7 @@ def dartDefines = (project.findProperty("dart-defines") ?: "").split(",").findAl
 }
 
 android {
-    namespace = "com.veoxer.flightscanner"
+    namespace = "com.veoxer.veoflights"
     compileSdk = 36
 
     compileOptions {
@@ -39,7 +39,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.veoxer.flightscanner"
+        applicationId = "com.veoxer.veoflights"
         minSdk = Math.max(23, flutter.minSdkVersion)
         targetSdk = 36
         versionCode = (localProperties.getProperty("flutter.versionCode") ?: "1").toInteger()

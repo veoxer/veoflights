@@ -287,6 +287,17 @@ public sealed class StartupInitializer(
             CREATE INDEX IF NOT EXISTS "IX_MobileDevices_UserId"
             ON "MobileDevices" ("UserId");
 
+            -- Email, WhatsApp and browser alerts were replaced by notifications in the mobile app.
+            ALTER TABLE "PriceAlerts"
+            DROP COLUMN IF EXISTS "NotifyByPush",
+            DROP COLUMN IF EXISTS "NotifyByEmail",
+            DROP COLUMN IF EXISTS "NotifyByWhatsApp",
+            DROP COLUMN IF EXISTS "WhatsAppTo";
+
+            DELETE FROM "IntegrationSettings" WHERE "Kind" IN (2, 3);
+
+            DROP TABLE IF EXISTS "PushSubscriptions";
+
             UPDATE "PriceAlerts"
             SET "MaxTargetPrice" = "TargetPrice"
             WHERE "MaxTargetPrice" IS NULL
@@ -738,7 +749,7 @@ public sealed class StartupInitializer(
         var requestUrl = $"https://query.wikidata.org/sparql?format=json&query={Uri.EscapeDataString(query)}";
         var client = httpClientFactory.CreateClient("location-data");
         using var request = new HttpRequestMessage(HttpMethod.Get, requestUrl);
-        request.Headers.UserAgent.ParseAdd("FlightScanner/1.0 (self-hosted app)");
+        request.Headers.UserAgent.ParseAdd("VeoFlights/1.0 (self-hosted app)");
         using var response = await client.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
@@ -1066,13 +1077,6 @@ public sealed class StartupInitializer(
                 AlertScanIntervalMinutes = AlertScanOptions.DefaultIntervalMinutes
             }),
             IntegrationKind.Email => Serialize(EmailOptionsResolver.FromConfiguration(configuration)),
-            IntegrationKind.WhatsApp => Serialize(new WhatsAppOptions
-            {
-                BaseUrl = configuration["OPENWA_BASE_URL"] ?? "",
-                SessionId = configuration["OPENWA_SESSION_ID"] ?? "",
-                ApiKey = configuration["OPENWA_API_KEY"] ?? "",
-                To = configuration["WHATSAPP_TO"] ?? ""
-            }),
             IntegrationKind.Firebase => Serialize(new FirebaseOptions()),
             IntegrationKind.AlertPolicy => Serialize(new AlertPolicyOptions()),
             IntegrationKind.Travelpayouts => Serialize(new TravelpayoutsOptions()),

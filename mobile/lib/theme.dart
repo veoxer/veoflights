@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// The same colours as the website.
 class Palette {
   static const ink = Color(0xFF16181D);
   static const yellow = Color(0xFFFFCB05);

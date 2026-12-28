@@ -6,8 +6,7 @@ public enum IntegrationKind
 {
     FlightProvider = 0,
     Email = 1,
-    WhatsApp = 2,
-    // 3 was browser (VAPID) push, removed together with the PWA. Do not reuse the number.
+    // 2 was WhatsApp and 3 was browser push, both replaced by the mobile app. Do not reuse the numbers.
     AlertPolicy = 4,
     Travelpayouts = 5,
     Firebase = 6
@@ -56,6 +55,7 @@ public sealed class TravelpayoutsOptions
     public string ApiToken { get; set; } = "";
 }
 
+/// <summary>The mail account that sends password reset codes.</summary>
 public sealed class EmailOptions
 {
     public string SmtpHost { get; set; } = "smtp.gmail.com";
@@ -64,14 +64,6 @@ public sealed class EmailOptions
     public string FromAddress { get; set; } = "";
     public string UserName { get; set; } = "";
     public string Password { get; set; } = "";
-}
-
-public sealed class WhatsAppOptions
-{
-    public string BaseUrl { get; set; } = "";
-    public string SessionId { get; set; } = "";
-    public string ApiKey { get; set; } = "";
-    public string To { get; set; } = "";
 }
 
 public sealed class FirebaseOptions

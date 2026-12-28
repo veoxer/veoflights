@@ -206,13 +206,6 @@ public sealed record FlightLayover(
     TimeSpan Duration,
     bool Overnight);
 
-public sealed record AirlineSearchLink(
-    string Airline,
-    string Category,
-    string Region,
-    string SearchUrl,
-    string Notes);
-
 /// <summary>The cheapest fare for one departure day of a month search.</summary>
 public sealed record CalendarFare(
     DateOnly DepartDate,
@@ -233,4 +226,4 @@ public sealed record FareCalendar(
     public CalendarFare? Cheapest => Fares.MinBy(fare => fare.Price);
 }
 
-public sealed record SerpApiQuota(string MaskedKey, int? SearchesLeft, int? UsedThisMonth, string? Error);
+public sealed record SerpApiQuota(string Id, string MaskedKey, int? SearchesLeft, int? UsedThisMonth, string? Error);

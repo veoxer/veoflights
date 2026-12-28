@@ -100,7 +100,7 @@ class MonthGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
-    // The week starts on Saturday in Arabic and on Monday otherwise, as on the website.
+    // The week starts on Saturday in Arabic and on Monday otherwise.
     final firstWeekday = s.language == 'ar' ? DateTime.saturday : DateTime.monday;
     final blanks = (month.weekday - firstWeekday + 7) % 7;
     final days = DateTime(month.year, month.month + 1, 0).day;

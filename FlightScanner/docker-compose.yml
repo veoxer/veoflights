@@ -1,11 +1,13 @@
 services:
+  # The service, volume and setting names stay as they were: existing stacks and proxies use them.
   flightscanner:
     pull_policy: build
     build:
       context: .
       dockerfile: Dockerfile
       pull: true
-    container_name: flightscanner
+    image: veoflights:latest
+    container_name: veoflights
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
@@ -43,10 +45,7 @@ services:
       SMTP_FROM: "${SMTP_FROM:-}"
       SMTP_USER: "${SMTP_USER:-}"
       SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
-      OPENWA_BASE_URL: "${OPENWA_BASE_URL:-}"
-      OPENWA_SESSION_ID: "${OPENWA_SESSION_ID:-}"
-      OPENWA_API_KEY: "${OPENWA_API_KEY:-}"
-      WHATSAPP_TO: "${WHATSAPP_TO:-}"
+      FIREBASE_SERVICE_ACCOUNT_JSON: "${FIREBASE_SERVICE_ACCOUNT_JSON:-}"
       FIREBASE_SERVICE_ACCOUNT_PATH: "${FIREBASE_SERVICE_ACCOUNT_PATH:-}"
     ports:
       - "18080:8080"

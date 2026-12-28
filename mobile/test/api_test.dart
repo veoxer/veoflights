@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-import 'package:flight_scanner/api.dart';
-import 'package:flight_scanner/models.dart';
-import 'package:flight_scanner/strings.dart';
+import 'package:veoflights/api.dart';
+import 'package:veoflights/models.dart';
+import 'package:veoflights/strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

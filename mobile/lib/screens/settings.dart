@@ -6,6 +6,9 @@ import '../push.dart';
 import '../strings.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'account.dart';
+import 'admin.dart';
+import 'forms.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -18,6 +21,34 @@ class SettingsScreen extends StatelessWidget {
       if (context.mounted) showMessage(context, errorText(context, error));
     }
   }
+
+  static Widget _link(IconData icon, String text, VoidCallback onTap) =>
+      ListTile(leading: Icon(icon), title: Text(text), trailing: const Icon(Icons.chevron_right), onTap: onTap);
+
+  static Widget _deleteAccount(AppState app, S s) => ConfirmPasswordScreen(
+        title: s('deleteAccount'),
+        text: s('deleteAccountText'),
+        danger: true,
+        onConfirm: (password) async {
+          await app.api.deleteAccount(password);
+          await app.logout();
+        },
+      );
+
+  static Widget _twoStepOff(S s) => Builder(
+        builder: (context) => ConfirmPasswordScreen(
+          title: s('twoStepOff'),
+          text: s('twoStepOffText'),
+          onConfirm: (password) async {
+            final app = AppState.of(context);
+            await app.api.turnOffTwoStep(password);
+            app.reloadProfile();
+            if (!context.mounted) return;
+            showMessage(context, s('saved'));
+            Navigator.pop(context);
+          },
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +69,19 @@ class SettingsScreen extends StatelessWidget {
             title: Text(snapshot.data?.name ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text(snapshot.data?.email ?? ''),
           ),
+        ),
+        FutureBuilder<Profile>(
+          future: app.profile,
+          builder: (context, snapshot) => snapshot.data?.isAdmin != true
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Panel(
+                    padding: EdgeInsets.zero,
+                    child: _link(Icons.admin_panel_settings_outlined, s('admin'),
+                        () => openPage(context, const AdminScreen())),
+                  ),
+                ),
         ),
         heading(s('language')),
         SegmentedButton<String>(
@@ -69,6 +113,22 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 12),
                 OutlinedButton(onPressed: app.push.enable, child: Text(s('turnOn'))),
               ],
+            ]),
+          ),
+        ),
+        heading(s('account')),
+        FutureBuilder<Profile>(
+          future: app.profile,
+          builder: (context, snapshot) => Panel(
+            padding: EdgeInsets.zero,
+            child: Column(children: [
+              _link(Icons.key_outlined, s('changePassword'), () => openPage(context, const ChangePasswordScreen())),
+              if (snapshot.data?.twoStep == true) ...[
+                const Divider(height: 1),
+                _link(Icons.phonelink_lock, s('twoStepOff'), () => openPage(context, _twoStepOff(s))),
+              ],
+              const Divider(height: 1),
+              _link(Icons.delete_outline, s('deleteAccount'), () => openPage(context, _deleteAccount(app, s))),
             ]),
           ),
         ),

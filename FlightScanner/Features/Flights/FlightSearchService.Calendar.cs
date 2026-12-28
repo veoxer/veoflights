@@ -56,7 +56,9 @@ public sealed partial class FlightSearchService
     public async Task<IReadOnlyList<SerpApiQuota>> GetQuotaAsync(CancellationToken cancellationToken = default)
     {
         var client = httpClientFactory.CreateClient("serpapi");
-        return await Task.WhenAll((await LoadSerpApiKeysAsync(cancellationToken)).Select(async apiKey =>
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var (options, _) = await db.ReadSettingAsync<FlightProviderOptions>(IntegrationKind.FlightProvider, cancellationToken);
+        return await Task.WhenAll(GetSerpApiApiKeys(options).Select(async apiKey =>
         {
             try
             {
@@ -64,11 +66,12 @@ public sealed partial class FlightSearchService
                 using var response = await client.GetAsync($"https://serpapi.com/account.json?api_key={Uri.EscapeDataString(apiKey)}", cancellationToken);
                 if (!response.IsSuccessStatusCode)
                 {
-                    return new SerpApiQuota(MaskApiKey(apiKey), null, null, $"HTTP {(int)response.StatusCode}");
+                    return new SerpApiQuota(KeyId(apiKey), MaskApiKey(apiKey), null, null, $"HTTP {(int)response.StatusCode}");
                 }
 
                 using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
                 return new SerpApiQuota(
+                    KeyId(apiKey),
                     MaskApiKey(apiKey),
                     TryGetInt(document.RootElement, "total_searches_left", out var left) ? left : null,
                     TryGetInt(document.RootElement, "this_month_usage", out var used) ? used : null,
@@ -77,7 +80,7 @@ public sealed partial class FlightSearchService
             catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Could not read the SerpApi quota for key {ApiKey}.", MaskApiKey(apiKey));
-                return new SerpApiQuota(MaskApiKey(apiKey), null, null, ex.GetType().Name);
+                return new SerpApiQuota(KeyId(apiKey), MaskApiKey(apiKey), null, null, ex.GetType().Name);
             }
         }));
     }

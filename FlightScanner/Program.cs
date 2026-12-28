@@ -1,15 +1,10 @@
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
-using FlightScanner.Components;
-using FlightScanner.Components.Account;
 using FlightScanner.Features.Alerts;
 using FlightScanner.Features.Flights;
-using FlightScanner.Features.Integrations;
 using FlightScanner.Features.Localization;
 using FlightScanner.Features.Mobile;
 using FlightScanner.Features.Notifications;
@@ -25,9 +20,6 @@ using System.Threading.RateLimiting;
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-builder.Services.AddRazorComponents()
-    //.AddInteractiveWebAssemblyComponents()
-    .AddInteractiveServerComponents();
 builder.Services.AddLocalization();
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks();
@@ -35,43 +27,29 @@ builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient("flight-provider", client => client.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddHttpClient("serpapi", client => client.Timeout = TimeSpan.FromSeconds(45));
 builder.Services.AddHttpClient("travelpayouts", client => client.Timeout = TimeSpan.FromSeconds(30));
-builder.Services.AddHttpClient("whatsapp", client => client.Timeout = TimeSpan.FromSeconds(45));
 builder.Services.AddHttpClient("location-data", client => client.Timeout = TimeSpan.FromSeconds(90));
 builder.Services.AddHttpClient("wikidata-on-demand", client => client.Timeout = TimeSpan.FromSeconds(20));
 
-builder.Services.AddCascadingAuthenticationState();
-builder.Services.AddScoped<IdentityRedirectManager>();
-builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
 builder.Services.AddScoped<IdentityErrorDescriber, LocalizedIdentityErrorDescriber>();
 builder.Services.AddScoped<SetupState>();
 builder.Services.AddScoped<IFlightSearchService, FlightSearchService>();
 builder.Services.AddScoped<ITravelpayoutsDiscoveryService, TravelpayoutsDiscoveryService>();
 builder.Services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
 builder.Services.AddScoped<IPushSender, FirebasePushSender>();
+builder.Services.AddSingleton<AccountMailer>();
 builder.Services.AddSingleton<StartupInitializer>();
 builder.Services.AddHostedService<AlertScannerService>();
 
-builder.Services.AddAuthentication(options =>
-    {
-        options.DefaultScheme = IdentityConstants.ApplicationScheme;
-        options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
-    })
+// The API accepts tokens only: with no cookies involved, other sites cannot forge its requests.
+builder.Services.AddAuthentication(IdentityConstants.BearerScheme)
     .AddBearerToken(IdentityConstants.BearerScheme, options =>
     {
         options.BearerTokenExpiration = TimeSpan.FromHours(1);
         options.RefreshTokenExpiration = TimeSpan.FromDays(60);
-    })
-    .AddIdentityCookies();
-builder.Services.AddAuthorization(options =>
-{
-    // The mobile API accepts tokens only: with no cookies involved, other sites cannot forge its requests.
-    options.AddPolicy(MobileApi.TokenPolicy, policy => policy
-        .AddAuthenticationSchemes(IdentityConstants.BearerScheme)
-        .RequireAuthenticatedUser());
-    options.AddPolicy(MobileApi.CookieOrTokenPolicy, policy => policy
-        .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme, IdentityConstants.BearerScheme)
-        .RequireAuthenticatedUser());
-});
+    });
+builder.Services.AddAuthorization(options => options.AddPolicy(MobileApi.TokenPolicy, policy => policy
+    .AddAuthenticationSchemes(IdentityConstants.BearerScheme)
+    .RequireAuthenticatedUser()));
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -89,20 +67,12 @@ builder.Services.AddRateLimiter(options =>
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst
             }));
 });
-builder.Services.ConfigureApplicationCookie(options =>
-{
-    options.Cookie.HttpOnly = true;
-    options.Cookie.SameSite = SameSiteMode.Lax;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-    options.SlidingExpiration = true;
-});
 
 var connectionString = DatabaseConfiguration.GetPostgresConnectionString(builder.Configuration);
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString));
 builder.Services.AddDbContextFactory<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString), ServiceLifetime.Scoped);
-builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
 builder.Services.AddIdentityCore<ApplicationUser>(options =>
     {
@@ -117,7 +87,6 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
     .AddSignInManager()
     .AddDefaultTokenProviders();
 
-builder.Services.AddScoped<IEmailSender<ApplicationUser>, IdentitySmtpEmailSender>();
 builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, ApplicationUserClaimsPrincipalFactory>();
 
 var dataProtectionKeysPath = builder.Configuration["FLIGHTSCANNER_DATA_PROTECTION_KEYS_PATH"];
@@ -145,84 +114,24 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
 });
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseMigrationsEndPoint();
-}
-else
-{
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    app.UseHsts();
-}
-// API callers need the original status code, not an HTML page.
-app.UseWhen(
-    context => !context.Request.Path.StartsWithSegments("/api"),
-    pages => pages.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
+app.UseExceptionHandler();
 if (!app.Environment.IsDevelopment())
 {
+    app.UseHsts();
     app.UseHttpsRedirection();
 }
 app.Use(async (context, next) =>
 {
     context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
-    context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
-    context.Response.Headers.TryAdd("Permissions-Policy", "geolocation=(), camera=(), microphone=()");
     await next();
 });
 
-app.UseAntiforgery();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 
-app.MapStaticAssets();
-app.MapRazorComponents<App>()
-    //.AddInteractiveWebAssemblyRenderMode()
-    .AddInteractiveServerRenderMode();
+app.MapGet("/", () => "The VeoFlights server is running. Use the mobile app.");
 app.MapHealthChecks("/health");
-
-app.MapGet("/culture/set", async (
-    string culture,
-    string? returnUrl,
-    HttpContext context,
-    ClaimsPrincipal user,
-    IDbContextFactory<ApplicationDbContext> dbFactory) =>
-{
-    var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "en", "fr", "ar" };
-    if (!allowed.Contains(culture))
-    {
-        culture = "en";
-    }
-
-    var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-    if (!string.IsNullOrWhiteSpace(userId))
-    {
-        await using var db = await dbFactory.CreateDbContextAsync();
-        var appUser = await db.Users.FirstOrDefaultAsync(item => item.Id == userId);
-        if (appUser is not null)
-        {
-            appUser.PreferredCulture = culture;
-            await db.SaveChangesAsync();
-        }
-    }
-
-    context.Response.Cookies.Append(
-        CookieRequestCultureProvider.DefaultCookieName,
-        CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(culture)),
-        new CookieOptions
-        {
-            HttpOnly = true,
-            IsEssential = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = context.Request.IsHttps,
-            Expires = DateTimeOffset.UtcNow.AddYears(1)
-        });
-
-    var target = string.IsNullOrWhiteSpace(returnUrl) || !returnUrl.StartsWith('/')
-        ? "/"
-        : returnUrl;
-    return Results.LocalRedirect(target);
-}).AllowAnonymous();
 
 app.MapGet("/api/locations/suggest", async (
     string q,
@@ -284,75 +193,7 @@ app.MapGet("/api/locations/suggest", async (
     cache.Set(cacheKey, suggestions, TimeSpan.FromMinutes(30));
 
     return Results.Ok(suggestions);
-}).RequireAuthorization(MobileApi.CookieOrTokenPolicy);
-
-app.MapGet("/api/locations/resolve", async (
-    string q,
-    IDbContextFactory<ApplicationDbContext> dbFactory,
-    CancellationToken cancellationToken) =>
-{
-    q = q.Trim();
-    if (q.Length < 2)
-    {
-        return Results.Ok<object?>(null);
-    }
-
-    await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-    var lowered = q.ToLowerInvariant();
-    var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-    var matches = await db.FlightLocations
-        .FromSqlInterpolated($"""
-            SELECT *
-            FROM "FlightLocations"
-            WHERE lower("Code") = {lowered}
-                OR lower("Name") = {lowered}
-                OR lower(coalesce("NameFr", '')) = {lowered}
-                OR lower(coalesce("NameAr", '')) = {lowered}
-            ORDER BY
-                CASE
-                    WHEN lower("Code") = {lowered} THEN 0
-                    WHEN lower("Name") = {lowered}
-                        OR lower(coalesce("NameFr", '')) = {lowered}
-                        OR lower(coalesce("NameAr", '')) = {lowered} THEN 1
-                    ELSE 2
-                END,
-                CASE "Type" WHEN 2 THEN 0 WHEN 1 THEN 1 WHEN 0 THEN 2 WHEN 3 THEN 3 ELSE 4 END,
-                "Name"
-            LIMIT 40
-            """)
-        .AsNoTracking()
-        .ToListAsync(cancellationToken);
-
-    var match = matches
-        .OrderByDescending(location => location.Code.Equals(q, StringComparison.OrdinalIgnoreCase))
-        .ThenByDescending(location => LocalizedLocationName(location, culture).Equals(q, StringComparison.OrdinalIgnoreCase))
-        .ThenBy(location => location.Type == LocationType.Country ? 0 :
-            location.Type == LocationType.City ? 1 :
-            location.Type == LocationType.Airport ? 2 : 3)
-        .ThenBy(location => LocalizedLocationName(location, culture))
-        .FirstOrDefault();
-
-    return Results.Ok(match is null ? null : BuildLocationSuggestion(match, culture));
-}).RequireAuthorization(MobileApi.CookieOrTokenPolicy);
-
-app.MapGet("/api/flights/return-details", async (
-    string departureToken,
-    string? currency,
-    string? departureId,
-    string? arrivalId,
-    DateOnly? outboundDate,
-    DateOnly? returnDate,
-    IFlightSearchService flightSearch,
-    CancellationToken cancellationToken) =>
-{
-    if (string.IsNullOrWhiteSpace(departureToken) || departureToken.Length > 4096)
-    {
-        return Results.BadRequest();
-    }
-
-    var offer = await flightSearch.GetReturnFlightAsync(departureToken, currency ?? "MAD", departureId, arrivalId, outboundDate, returnDate, cancellationToken);
-    return offer is null ? Results.NotFound() : Results.Ok(offer);
-}).RequireAuthorization(MobileApi.CookieOrTokenPolicy);
+}).RequireAuthorization(MobileApi.TokenPolicy);
 
 app.MapGet("/api/flights/return-options", async (
     string departureToken,
@@ -371,261 +212,11 @@ app.MapGet("/api/flights/return-options", async (
 
     var offers = await flightSearch.GetReturnFlightsAsync(departureToken, currency ?? "MAD", departureId, arrivalId, outboundDate, returnDate, cancellationToken);
     return Results.Ok(offers);
-}).RequireAuthorization(MobileApi.CookieOrTokenPolicy);
-
-app.MapPost("/admin/integrations/save", async (
-    HttpContext context,
-    IDbContextFactory<ApplicationDbContext> dbFactory) =>
-{
-    var form = await context.Request.ReadFormAsync();
-    var enabled = form.TryGetValue("enabled", out var enabledValues) &&
-        enabledValues.Any(value => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase));
-    var apiKeys = NormalizeApiKeys(ReadFormValue(form, "apiKeys"));
-    var scanIntervalMinutes = form.TryGetValue("alertScanIntervalMinutes", out var intervalValues) &&
-        int.TryParse(intervalValues.ToString(), out var parsedInterval)
-        ? AlertScanOptions.NormalizeMinutes(parsedInterval)
-        : AlertScanOptions.DefaultIntervalMinutes;
-
-    await using var db = await dbFactory.CreateDbContextAsync();
-    var setting = await db.IntegrationSettings.FirstOrDefaultAsync(item => item.Kind == IntegrationKind.FlightProvider);
-    if (setting is null)
-    {
-        setting = new IntegrationSetting { Kind = IntegrationKind.FlightProvider };
-        db.IntegrationSettings.Add(setting);
-    }
-
-    var options = System.Text.Json.JsonSerializer.Deserialize<FlightProviderOptions>(
-        setting.SettingsJson,
-        new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) ?? new();
-    options.ProviderType = "SerpApi";
-    options.SerpApiApiKeys = apiKeys;
-    options.SerpApiApiKey = apiKeys.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
-    options.AlertScanIntervalMinutes = scanIntervalMinutes;
-
-    setting.Enabled = enabled;
-    setting.SettingsJson = System.Text.Json.JsonSerializer.Serialize(
-        options,
-        new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
-    setting.UpdatedAt = DateTimeOffset.UtcNow;
-    await db.SaveChangesAsync();
-
-    return Results.LocalRedirect("/admin/integrations?saved=true");
-}).RequireAuthorization(policy => policy.RequireRole("Admin"))
-  .DisableAntiforgery();
-
-app.MapPost("/admin/integrations/travelpayouts/save", async (
-    HttpContext context,
-    IDbContextFactory<ApplicationDbContext> dbFactory,
-    CancellationToken cancellationToken) =>
-{
-    var form = await context.Request.ReadFormAsync(cancellationToken);
-    var token = ReadFormValue(form, "travelpayoutsToken").Trim();
-    var clearToken = HasCheckedValue(form, "clearTravelpayoutsToken");
-    if (token.Length > 512)
-    {
-        return Results.BadRequest("The API token is too long.");
-    }
-
-    await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-    var setting = await db.IntegrationSettings
-        .FirstOrDefaultAsync(item => item.Kind == IntegrationKind.Travelpayouts, cancellationToken);
-    if (setting is null)
-    {
-        setting = new IntegrationSetting { Kind = IntegrationKind.Travelpayouts };
-        db.IntegrationSettings.Add(setting);
-    }
-
-    var options = System.Text.Json.JsonSerializer.Deserialize<TravelpayoutsOptions>(
-        setting.SettingsJson,
-        new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) ?? new();
-    if (clearToken)
-    {
-        options.ApiToken = "";
-    }
-    else if (token.Length > 0)
-    {
-        options.ApiToken = token;
-    }
-
-    setting.Enabled = options.ApiToken.Length > 0;
-    setting.SettingsJson = System.Text.Json.JsonSerializer.Serialize(
-        options,
-        new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
-    setting.UpdatedAt = DateTimeOffset.UtcNow;
-    await db.SaveChangesAsync(cancellationToken);
-    return Results.LocalRedirect("/admin/integrations?travelpayoutsSaved=true");
-}).RequireAuthorization(policy => policy.RequireRole("Admin"));
-
-app.MapPost("/admin/reminders/save", async (
-    HttpContext context,
-    IDbContextFactory<ApplicationDbContext> dbFactory,
-    IConfiguration configuration) =>
-{
-    var form = await context.Request.ReadFormAsync();
-    var jsonOptions = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
-    {
-        WriteIndented = true
-    };
-
-    var whatsApp = new WhatsAppOptions
-    {
-        BaseUrl = ReadFormValue(form, "openWaBaseUrl"),
-        SessionId = ReadFormValue(form, "openWaSessionId"),
-        To = ReadFormValue(form, "whatsAppTo")
-    };
-    await using var db = await dbFactory.CreateDbContextAsync();
-    var savedWhatsApp = await db.IntegrationSettings.AsNoTracking()
-        .FirstOrDefaultAsync(item => item.Kind == IntegrationKind.WhatsApp);
-    var existingWhatsApp = savedWhatsApp is null
-        ? new WhatsAppOptions()
-        : System.Text.Json.JsonSerializer.Deserialize<WhatsAppOptions>(savedWhatsApp.SettingsJson, jsonOptions) ?? new WhatsAppOptions();
-    var submittedOpenWaApiKey = ReadFormValue(form, "openWaApiKey").Trim();
-    whatsApp.ApiKey = HasCheckedValue(form, "clearOpenWaApiKey")
-        ? ""
-        : submittedOpenWaApiKey.Length > 0 ? submittedOpenWaApiKey : existingWhatsApp.ApiKey;
-    var email = await LoadMergedEmailOptionsAsync(db, configuration);
-    await SaveIntegrationSettingAsync(db, IntegrationKind.Email, HasCheckedValue(form, "emailEnabled"), email, jsonOptions);
-    await SaveIntegrationSettingAsync(db, IntegrationKind.WhatsApp, HasCheckedValue(form, "whatsAppEnabled"), whatsApp, jsonOptions);
-    var savedFirebase = await db.IntegrationSettings.AsNoTracking()
-        .FirstOrDefaultAsync(item => item.Kind == IntegrationKind.Firebase);
-    var firebase = savedFirebase is null
-        ? new FirebaseOptions()
-        : System.Text.Json.JsonSerializer.Deserialize<FirebaseOptions>(savedFirebase.SettingsJson, jsonOptions) ?? new();
-    var submittedKey = ReadFormValue(form, "firebaseServiceAccount").Trim();
-    if (HasCheckedValue(form, "clearFirebaseServiceAccount"))
-    {
-        firebase.ServiceAccountJson = "";
-    }
-    else if (submittedKey.Length > 0)
-    {
-        if (FirebasePushSender.ValidateServiceAccount(submittedKey) is { } keyError)
-        {
-            return Results.LocalRedirect($"/admin/reminders?error={keyError}");
-        }
-
-        firebase.ServiceAccountJson = submittedKey;
-    }
-
-    await SaveIntegrationSettingAsync(db, IntegrationKind.Firebase, HasCheckedValue(form, "pushEnabled"), firebase, jsonOptions);
-    await db.SaveChangesAsync();
-
-    return Results.LocalRedirect("/admin/reminders?saved=true");
-}).RequireAuthorization(policy => policy.RequireRole("Admin"))
-  .DisableAntiforgery();
-
-app.MapPost("/admin/reminders/test-push", async (ClaimsPrincipal user, IPushSender pushSender, CancellationToken cancellationToken) =>
-{
-    var result = await pushSender.SendToUserAsync(user.FindFirstValue(ClaimTypes.NameIdentifier)!, MobileApi.TestMessage(), cancellationToken);
-    return Results.LocalRedirect($"/admin/reminders?test={result.Status}");
-}).RequireAuthorization(policy => policy.RequireRole("Admin"));
-
-app.MapPost("/alerts/{id:int}/toggle", async (
-    int id,
-    ClaimsPrincipal user,
-    IDbContextFactory<ApplicationDbContext> dbFactory) =>
-{
-    var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-    if (string.IsNullOrWhiteSpace(userId))
-    {
-        return Results.Unauthorized();
-    }
-
-    await using var db = await dbFactory.CreateDbContextAsync();
-    var alert = await db.PriceAlerts.FirstOrDefaultAsync(item => item.Id == id && item.UserId == userId);
-    if (alert is null)
-    {
-        return Results.NotFound();
-    }
-
-    if (!alert.IsActive)
-    {
-        var policyResult = await AlertPolicy.ValidateAsync(db, userId, alert.FlexibleDates);
-        if (policyResult.ErrorKey is not null)
-        {
-            return Results.LocalRedirect($"/alerts?error={Uri.EscapeDataString(policyResult.ErrorKey)}&limit={policyResult.Limit}");
-        }
-    }
-
-    alert.IsActive = !alert.IsActive;
-    await db.SaveChangesAsync();
-    return Results.LocalRedirect("/alerts");
-}).RequireAuthorization();
-
-app.MapPost("/alerts/{id:int}/delete", async (
-    int id,
-    ClaimsPrincipal user,
-    IDbContextFactory<ApplicationDbContext> dbFactory) =>
-{
-    var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-    if (string.IsNullOrWhiteSpace(userId))
-    {
-        return Results.Unauthorized();
-    }
-
-    await using var db = await dbFactory.CreateDbContextAsync();
-    var alert = await db.PriceAlerts.FirstOrDefaultAsync(item => item.Id == id && item.UserId == userId);
-    if (alert is null)
-    {
-        return Results.NotFound();
-    }
-
-    db.PriceAlerts.Remove(alert);
-    await db.SaveChangesAsync();
-    return Results.LocalRedirect("/alerts");
-}).RequireAuthorization();
+}).RequireAuthorization(MobileApi.TokenPolicy);
 
 app.MapMobileApi();
 
-// Add additional endpoints required by the Identity /Account Razor components.
-app.MapAdditionalIdentityEndpoints();
-
 app.Run();
-
-static string ReadFormValue(IFormCollection form, string key, string fallback = "")
-{
-    return form.TryGetValue(key, out var value) ? value.ToString().Trim() : fallback;
-}
-
-static bool HasCheckedValue(IFormCollection form, string key)
-{
-    return form.TryGetValue(key, out var values) &&
-        values.Any(value => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase));
-}
-
-static string NormalizeApiKeys(string value)
-{
-    return string.Join(
-        "\n",
-        value.Split(['\r', '\n', ',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Distinct(StringComparer.Ordinal));
-}
-
-static async Task<EmailOptions> LoadMergedEmailOptionsAsync(ApplicationDbContext db, IConfiguration configuration)
-{
-    var setting = await db.IntegrationSettings
-        .AsNoTracking()
-        .FirstOrDefaultAsync(item => item.Kind == IntegrationKind.Email);
-    return EmailOptionsResolver.MergeWithConfigurationFallback(setting?.SettingsJson, configuration);
-}
-
-static async Task SaveIntegrationSettingAsync<T>(
-    ApplicationDbContext db,
-    IntegrationKind kind,
-    bool enabled,
-    T options,
-    System.Text.Json.JsonSerializerOptions jsonOptions)
-{
-    var setting = await db.IntegrationSettings.FirstOrDefaultAsync(item => item.Kind == kind);
-    if (setting is null)
-    {
-        setting = new IntegrationSetting { Kind = kind };
-        db.IntegrationSettings.Add(setting);
-    }
-
-    setting.Enabled = enabled;
-    setting.SettingsJson = System.Text.Json.JsonSerializer.Serialize(options, jsonOptions);
-    setting.UpdatedAt = DateTimeOffset.UtcNow;
-}
 
 static string LocalizedLocationName(FlightLocation location, string culture)
 {

@@ -15,11 +15,10 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // The website shows Arabic dates with these digits too.
   DateFormat.useNativeDigitsByDefaultFor('ar', false);
   final app = AppState(Api(baseUrl: Config.apiBaseUrl));
   await app.start();
-  runApp(FlightScannerApp(app));
+  runApp(VeoFlightsApp(app));
 }
 
 /// The session, the language and the open tab.
@@ -62,9 +61,24 @@ class AppState extends ChangeNotifier {
 
   Future<void> login(String email, String password, String? code) async {
     await api.login(email, password, code);
+    _signedIn();
+  }
+
+  Future<void> register(String name, String email, String password) async {
+    await api.register(name, email, password);
+    _signedIn();
+  }
+
+  void _signedIn() {
     tab = 0;
     _sessionChanged();
     unawaited(_afterSignIn());
+  }
+
+  /// After a change to the account.
+  void reloadProfile() {
+    _profile = null;
+    notifyListeners();
   }
 
   /// The server writes emails and notifications in this language.
@@ -107,8 +121,8 @@ class _AppScope extends InheritedNotifier<AppState> {
   const _AppScope({required super.notifier, required super.child});
 }
 
-class FlightScannerApp extends StatelessWidget {
-  const FlightScannerApp(this.app, {super.key});
+class VeoFlightsApp extends StatelessWidget {
+  const VeoFlightsApp(this.app, {super.key});
   final AppState app;
 
   @override
@@ -117,7 +131,7 @@ class FlightScannerApp extends StatelessWidget {
         child: Builder(builder: (context) {
           final app = AppState.of(context);
           return MaterialApp(
-            title: 'Flight Scanner',
+            title: 'VeoFlights',
             debugShowCheckedModeBanner: false,
             navigatorKey: app.navigator,
             scaffoldMessengerKey: app.messenger,

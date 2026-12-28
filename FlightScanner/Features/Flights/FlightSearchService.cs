@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Collections.Concurrent;
@@ -15,9 +16,7 @@ public interface IFlightSearchService
     Task<IReadOnlyList<FlightOffer>> SearchAsync(FlightSearchQuery query, CancellationToken cancellationToken = default);
     Task<FareCalendar> GetMonthCalendarAsync(FlightSearchQuery query, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SerpApiQuota>> GetQuotaAsync(CancellationToken cancellationToken = default);
-    Task<FlightOffer?> GetReturnFlightAsync(string departureToken, string currency, string? departureId = null, string? arrivalId = null, DateOnly? outboundDate = null, DateOnly? returnDate = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<FlightOffer>> GetReturnFlightsAsync(string departureToken, string currency, string? departureId = null, string? arrivalId = null, DateOnly? outboundDate = null, DateOnly? returnDate = null, CancellationToken cancellationToken = default);
-    IReadOnlyList<AirlineSearchLink> GetAirlineSearchLinks(FlightSearchQuery query);
 }
 
 public enum FlightSearchFailureReason { NotConfigured, ProviderError }
@@ -46,51 +45,6 @@ public sealed partial class FlightSearchService(
     private static readonly ConcurrentDictionary<string, Lazy<Task<FlightOfferCacheEntry>>> SearchOfferCache = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, Lazy<Task<FlightOfferCacheEntry>>> ReturnOfferCache = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, DateTimeOffset> WikidataIdentifierMissCache = new(StringComparer.OrdinalIgnoreCase);
-
-    private static readonly IReadOnlyList<AirlineDirectoryEntry> AirlineDirectory =
-    [
-        new("American Airlines", "Full service", "North America", "https://www.aa.com/booking/find-flights"),
-        new("Delta Air Lines", "Full service", "North America", "https://www.delta.com/flight-search/book-a-flight"),
-        new("United Airlines", "Full service", "North America", "https://www.united.com/en/us/fsr/choose-flights"),
-        new("Southwest", "Low cost", "North America", "https://www.southwest.com/air/booking/"),
-        new("JetBlue", "Low cost", "North America", "https://www.jetblue.com/booking/flights"),
-        new("Air Canada", "Full service", "North America", "https://www.aircanada.com/ca/en/aco/home/book.html"),
-        new("WestJet", "Low cost", "North America", "https://www.westjet.com/en-ca/flights"),
-        new("British Airways", "Full service", "Europe", "https://www.britishairways.com/travel/book/public/en_us/flightList"),
-        new("Lufthansa", "Full service", "Europe", "https://www.lufthansa.com/us/en/flight-search"),
-        new("Air France", "Full service", "Europe", "https://wwws.airfrance.us/search/open-dates"),
-        new("KLM", "Full service", "Europe", "https://www.klm.com/search/open-dates"),
-        new("Iberia", "Full service", "Europe", "https://www.iberia.com/us/flight-search/"),
-        new("TAP Air Portugal", "Full service", "Europe", "https://www.flytap.com/en-us/booking-information/book-flight"),
-        new("Turkish Airlines", "Full service", "Europe", "https://www.turkishairlines.com/en-int/flights/booking/"),
-        new("Ryanair", "Low cost", "Europe", "https://www.ryanair.com/gb/en"),
-        new("easyJet", "Low cost", "Europe", "https://www.easyjet.com/en"),
-        new("Wizz Air", "Low cost", "Europe", "https://wizzair.com/en-gb/flights"),
-        new("Vueling", "Low cost", "Europe", "https://www.vueling.com/en/book-your-flight/new-search"),
-        new("Transavia", "Low cost", "Europe", "https://www.transavia.com/en-EU/book-a-flight/flights/search/"),
-        new("Royal Air Maroc", "Full service", "Africa", "https://www.royalairmaroc.com/us-en/book-flight"),
-        new("Egyptair", "Full service", "Africa", "https://www.egyptair.com/en/Pages/Booking.aspx"),
-        new("Ethiopian Airlines", "Full service", "Africa", "https://www.ethiopianairlines.com/aa/book"),
-        new("Kenya Airways", "Full service", "Africa", "https://www.kenya-airways.com/en/book-and-manage/book-a-flight/"),
-        new("Air Arabia", "Low cost", "Africa/Asia", "https://www.airarabia.com/en"),
-        new("Emirates", "Full service", "Asia", "https://www.emirates.com/us/english/book/"),
-        new("Qatar Airways", "Full service", "Asia", "https://www.qatarairways.com/en-us/search-results.html"),
-        new("Etihad", "Full service", "Asia", "https://www.etihad.com/en-us/book"),
-        new("Singapore Airlines", "Full service", "Asia", "https://www.singaporeair.com/en_UK/us/plan-travel/local-promotions/book-flights/"),
-        new("Cathay Pacific", "Full service", "Asia", "https://www.cathaypacific.com/cx/en_US/book-a-trip/book-flights.html"),
-        new("ANA", "Full service", "Asia", "https://www.ana.co.jp/en/us/"),
-        new("Japan Airlines", "Full service", "Asia", "https://www.jal.co.jp/ar/en/"),
-        new("AirAsia", "Low cost", "Asia", "https://www.airasia.com/flights/"),
-        new("Scoot", "Low cost", "Asia", "https://www.flyscoot.com/en/booking"),
-        new("IndiGo", "Low cost", "Asia", "https://www.goindigo.in/"),
-        new("Qantas", "Full service", "Oceania", "https://www.qantas.com/us/en/book-a-trip/flights.html"),
-        new("Air New Zealand", "Full service", "Oceania", "https://www.airnewzealand.com/flights"),
-        new("Jetstar", "Low cost", "Oceania", "https://www.jetstar.com/us/en/home"),
-        new("LATAM", "Full service", "South America", "https://www.latamairlines.com/us/en"),
-        new("Avianca", "Full service", "South America", "https://www.avianca.com/en/"),
-        new("GOL", "Low cost", "South America", "https://www.voegol.com.br/en-us"),
-        new("Flybondi", "Low cost", "South America", "https://flybondi.com/ar")
-    ];
 
     public async Task<IReadOnlyList<FlightOffer>> SearchAsync(FlightSearchQuery query, CancellationToken cancellationToken = default)
     {
@@ -129,13 +83,6 @@ public sealed partial class FlightSearchService(
         FlexibleDepartureDay = null,
         FlexibleStayDays = null
     };
-
-    public async Task<FlightOffer?> GetReturnFlightAsync(string departureToken, string currency, string? departureId = null, string? arrivalId = null, DateOnly? outboundDate = null, DateOnly? returnDate = null, CancellationToken cancellationToken = default)
-    {
-        return (await GetReturnFlightsAsync(departureToken, currency, departureId, arrivalId, outboundDate, returnDate, cancellationToken))
-            .OrderBy(offer => offer.Price)
-            .FirstOrDefault();
-    }
 
     public async Task<IReadOnlyList<FlightOffer>> GetReturnFlightsAsync(string departureToken, string currency, string? departureId = null, string? arrivalId = null, DateOnly? outboundDate = null, DateOnly? returnDate = null, CancellationToken cancellationToken = default)
     {
@@ -188,22 +135,6 @@ public sealed partial class FlightSearchService(
         {
             return [];
         }
-    }
-
-    public IReadOnlyList<AirlineSearchLink> GetAirlineSearchLinks(FlightSearchQuery query)
-    {
-        var routeRegions = new[] { query.Origin, query.Destination, query.OriginType.ToString(), query.DestinationType.ToString() };
-        return AirlineDirectory
-            .OrderByDescending(airline => routeRegions.Any(value => airline.Region.Contains(value, StringComparison.OrdinalIgnoreCase)))
-            .ThenBy(airline => airline.Category)
-            .ThenBy(airline => airline.Airline)
-            .Select(airline => new AirlineSearchLink(
-                airline.Airline,
-                airline.Category,
-                airline.Region,
-                airline.Url,
-                "Opens the airline booking page. Live prices stay on the airline site unless you configure a fare API."))
-            .ToList();
     }
 
     private async Task<IReadOnlyList<FlightOffer>> GetCachedOffersAsync(
@@ -538,15 +469,18 @@ public sealed partial class FlightSearchService(
             .ToList();
     }
 
-    private static IReadOnlyList<string> GetSerpApiApiKeys(FlightProviderOptions options)
+    internal static IReadOnlyList<string> GetSerpApiApiKeys(FlightProviderOptions options)
     {
-        return new[] { options.SerpApiApiKeys, options.SerpApiApiKey }
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .SelectMany(value => value.Split(['\r', '\n', ',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
+        return SplitKeys($"{options.SerpApiApiKeys}\n{options.SerpApiApiKey}");
     }
+
+    internal static IReadOnlyList<string> SplitKeys(string? text) => (text ?? "")
+        .Split(['\r', '\n', ',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Distinct(StringComparer.Ordinal)
+        .ToList();
+
+    /// <summary>Names a key without showing it.</summary>
+    internal static string KeyId(string apiKey) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(apiKey)))[..16];
 
     private static IReadOnlyList<string> OrderSerpApiApiKeys(IReadOnlyList<string> apiKeys)
     {
@@ -816,7 +750,7 @@ public sealed partial class FlightSearchService(
             $"&search={Uri.EscapeDataString(searchText.Trim())}" +
             "&language=en&format=json&type=item&limit=10";
         using var request = new HttpRequestMessage(HttpMethod.Get, requestUrl);
-        request.Headers.UserAgent.ParseAdd("FlightScanner/1.0 (self-hosted app; Wikidata entity search)");
+        request.Headers.UserAgent.ParseAdd("VeoFlights/1.0 (self-hosted app; Wikidata entity search)");
         using var response = await client.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
@@ -840,7 +774,7 @@ public sealed partial class FlightSearchService(
             $"&ids={Uri.EscapeDataString(string.Join('|', entityIds))}" +
             "&props=claims|labels&languages=en&format=json";
         using var request = new HttpRequestMessage(HttpMethod.Get, requestUrl);
-        request.Headers.UserAgent.ParseAdd("FlightScanner/1.0 (self-hosted app; Wikidata entity claims)");
+        request.Headers.UserAgent.ParseAdd("VeoFlights/1.0 (self-hosted app; Wikidata entity claims)");
         using var response = await client.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
@@ -859,7 +793,7 @@ public sealed partial class FlightSearchService(
         var requestUrl = $"https://query.wikidata.org/sparql?format=json&query={Uri.EscapeDataString(query)}";
         var client = httpClientFactory.CreateClient("wikidata-on-demand");
         using var request = new HttpRequestMessage(HttpMethod.Get, requestUrl);
-        request.Headers.UserAgent.ParseAdd("FlightScanner/1.0 (self-hosted app; on-demand country lookup)");
+        request.Headers.UserAgent.ParseAdd("VeoFlights/1.0 (self-hosted app; on-demand country lookup)");
         using var response = await client.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
@@ -1537,7 +1471,6 @@ public sealed partial class FlightSearchService(
 
     private static JsonSerializerOptions JsonOptions() => new(JsonSerializerDefaults.Web);
 
-    private sealed record AirlineDirectoryEntry(string Airline, string Category, string Region, string Url);
 
     private sealed record FlightOfferCacheEntry(DateTimeOffset CreatedAt, IReadOnlyList<FlightOffer> Offers);
 }

@@ -16,9 +16,12 @@ void showMessage(BuildContext context, String text) => ScaffoldMessenger.of(cont
 
 /// Loads something, then shows it, or shows the error with a retry button.
 class Loader<T> extends StatefulWidget {
-  const Loader({super.key, required this.load, required this.builder});
+  const Loader({super.key, required this.load, required this.builder, this.frame});
   final Future<T> Function() load;
   final Widget Function(BuildContext context, T value) builder;
+
+  /// Wraps the progress and the error, when [builder] makes the whole page.
+  final Widget Function(Widget child)? frame;
 
   @override
   State<Loader<T>> createState() => _LoaderState<T>();
@@ -32,10 +35,11 @@ class _LoaderState<T> extends State<Loader<T>> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()));
+            const progress = Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()));
+            return widget.frame?.call(progress) ?? progress;
           }
           if (snapshot.hasError) {
-            return MessageView(
+            final message = MessageView(
               icon: Icons.cloud_off_outlined,
               text: errorText(context, snapshot.error!),
               action: OutlinedButton(
@@ -43,6 +47,7 @@ class _LoaderState<T> extends State<Loader<T>> {
                 child: Text(S.of(context)('retry')),
               ),
             );
+            return widget.frame?.call(message) ?? message;
           }
           return widget.builder(context, snapshot.data as T);
         },

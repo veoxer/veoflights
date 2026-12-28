@@ -5,6 +5,8 @@ import '../main.dart';
 import '../strings.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'account.dart';
+import 'forms.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -67,7 +69,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     const Align(alignment: AlignmentDirectional.centerStart, child: BrandMark(size: 56)),
                     const SizedBox(height: 20),
-                    const Text('Flight Scanner',
+                    const Text('VeoFlights',
                         style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
                     Text(s('loginLead'), style: const TextStyle(color: Color(0xFFB9BEC9), fontSize: 16)),
@@ -107,7 +109,6 @@ class _LoginScreenState extends State<LoginScreen> {
                             autofocus: true,
                             decoration:
                                 InputDecoration(labelText: s('code'), helperText: s('codeHelp'), helperMaxLines: 2),
-                            keyboardType: TextInputType.number,
                             autofillHints: const [AutofillHints.oneTimeCode],
                             validator: required,
                             onFieldSubmitted: (_) => _submit(),
@@ -124,8 +125,17 @@ class _LoginScreenState extends State<LoginScreen> {
                               ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
                               : Text(s('login')),
                         ),
+                        const SizedBox(height: 4),
+                        TextButton(
+                            onPressed: () => openPage(context, ForgotPasswordScreen(email: _email.text.trim())),
+                            child: Text(s('forgotPassword'))),
                       ]),
                     ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                        style: TextButton.styleFrom(foregroundColor: Colors.white, minimumSize: const Size(64, 48)),
+                        onPressed: () => openPage(context, const RegisterScreen()),
+                        child: Text(s('createAccount'))),
                   ]),
                 ),
               ),

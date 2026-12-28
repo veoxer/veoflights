@@ -1,4 +1,4 @@
-name: flight_scanner
+name: veoflights
 description: Search a whole month of fares and get notified when the price drops.
 publish_to: none
 version: 1.0.0+1

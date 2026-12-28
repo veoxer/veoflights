@@ -1,31 +1,17 @@
 import 'dart:convert';
 
-import 'package:flight_scanner/api.dart';
-import 'package:flight_scanner/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 
 import 'fakes.dart';
 
 const _headers = {'content-type': 'application/json; charset=utf-8'};
 
-Future<void> _open(WidgetTester tester, Map<String, String> stored, MockClientHandler handler) async {
-  tester.view
-    ..physicalSize = const Size(360, 740)
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  final app = AppState(Api(baseUrl: 'https://example.test', store: MemoryStore(stored), client: MockClient(handler)));
-  await app.start();
-  await tester.pumpWidget(FlightScannerApp(app));
-  await tester.pumpAndSettle();
-}
-
 void main() {
   testWidgets('sign-in asks for the authenticator code only when needed', (tester) async {
     final sent = <Map<String, dynamic>>[];
-    await _open(tester, {'language': 'en'}, (request) async {
+    await openApp(tester, {'language': 'en'}, (request) async {
       if (!request.url.path.endsWith('/login')) return http.Response('', 204);
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       sent.add(body);
@@ -49,7 +35,7 @@ void main() {
   for (final language in ['en', 'fr', 'ar']) {
     testWidgets('month search from form to calendar on a small phone ($language)', (tester) async {
       final paths = <String>[];
-      await _open(tester, {'language': language, 'refreshToken': 'old'}, (request) async {
+      await openApp(tester, {'language': language, 'refreshToken': 'old'}, (request) async {
         paths.add(request.url.path);
         return switch (request.url.path) {
           '/api/mobile/auth/refresh' => http.Response(jsonEncode(tokens), 200),

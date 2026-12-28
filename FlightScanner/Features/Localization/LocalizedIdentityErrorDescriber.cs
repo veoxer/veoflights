@@ -4,6 +4,9 @@ namespace FlightScanner.Features.Localization;
 
 public sealed class LocalizedIdentityErrorDescriber : IdentityErrorDescriber
 {
+    public override IdentityError PasswordMismatch() =>
+        Error(nameof(PasswordMismatch), UiText.T("WrongPassword"));
+
     public override IdentityError PasswordTooShort(int length) =>
         Error(nameof(PasswordTooShort), string.Format(UiText.T("PasswordTooShort"), length));
 

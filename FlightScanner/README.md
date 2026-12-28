@@ -1,29 +1,30 @@
-# Flight Scanner
+# VeoFlights
 
-Self-hosted ASP.NET Core/Blazor website, with an Android and iOS app, for searching flight fares with SerpApi Google Flights and creating price alerts by email, WhatsApp, and mobile notifications.
+Android and iOS app, with a self-hosted ASP.NET Core server, for searching flight fares with SerpApi Google Flights and creating price alerts with mobile notifications.
 
-The app is built to be safe for a public GitHub repository. Database URLs, API keys, SMTP credentials, WhatsApp settings, Firebase keys, and other secrets should come from environment variables or from the admin UI.
+The app is built to be safe for a public GitHub repository. Database URLs, API keys, SMTP credentials, Firebase keys, and other secrets should come from environment variables or from the administration screens of the app.
 
 ## What The App Includes
 
-- First-run setup wizard to create the admin user.
-- ASP.NET Core Identity users, roles, passkeys, lockout, forgot-password, email confirmation, and admin user management.
+Everything is in the mobile app, including the administration. The server is only an API and has no web pages.
+
+- Accounts with roles, lockout, forgotten password by emailed code, and user management. The first account created becomes the administrator.
 - Search by airport, city, country, or continent.
 - One-way and round-trip searches.
 - Exact dates, or a whole month: choose the month and see the lowest fare of every day.
-- Filters for travelers, cabin, stops, outbound time, return time, and currency.
+- Filters for travelers, cabin, stops, and currency.
 - SerpApi Google Flights support with multiple API keys and key rotation.
 - Dummy flight data mode for testing without burning SerpApi quota.
 - Price alerts with min fare and/or max fare filters.
 - Background alert scanner with configurable scan interval.
-- Admin-managed SMTP, WhatsApp, Firebase, SerpApi, Travelpayouts, and alert limits.
+- SerpApi, Travelpayouts, Firebase, SMTP, and alert limits managed by administrators in the app.
 - Android and iOS app in `mobile/`, with push notifications through Firebase. See `mobile/README.md`.
 - PostgreSQL storage.
 - Optional script to translate location names to French and Arabic.
 
 ## Project Paths
 
-- Website and API: `FlightScanner/`
+- API server: `FlightScanner/`
 - Android and iOS app: `mobile/`
 - Docker Compose stack: `FlightScanner/docker-compose.yml`
 - Example env file: `FlightScanner/.env.example`
@@ -40,9 +41,8 @@ Required:
 Optional:
 
 - nginx and TLS for public access through a domain such as `flight.veoxer.com`.
-- SMTP account for email alerts, forgot password, and email confirmation.
-- An OpenWA instance and a connected WhatsApp session.
-- A Firebase project for notifications in the mobile app.
+- A Firebase project for notifications. Without it, alerts cannot reach the phones.
+- SMTP account to email password reset codes.
 - Docker/Portainer for container deployment.
 
 ## PostgreSQL Setup
@@ -95,7 +95,7 @@ docker network create veoxer_internal
 Then make sure both containers are attached to that network:
 
 - PostgreSQL container.
-- Flight Scanner container.
+- VeoFlights container.
 
 If your network has another name, set:
 
@@ -119,10 +119,10 @@ FlightScanner/docker-compose.yml
 
 8. Add the environment variables shown below.
 9. Deploy the stack.
-10. Open the local app URL:
+10. Open the health check. It should say `Healthy`:
 
 ```text
-http://192.168.11.120:18080
+http://192.168.11.120:18080/health
 ```
 
 Replace `192.168.11.120` with your host IP.
@@ -177,36 +177,24 @@ SERPAPI_API_KEYS=
 
 `SERPAPI_API_KEYS` can contain multiple keys separated by commas, semicolons, or new lines. The app rotates through them and falls back to another key if one fails.
 
-SMTP defaults:
+Mail account for password reset codes:
 
 ```env
 SMTP_HOST=
 SMTP_PORT=587
-SMTP_USERNAME=
+SMTP_USER=
 SMTP_PASSWORD=
-SMTP_FROM_EMAIL=
-SMTP_FROM_NAME=Flight Scanner
-SMTP_USE_TLS=true
+SMTP_FROM=
+SMTP_USE_STARTTLS=true
 ```
 
-OpenWA WhatsApp defaults:
+Mobile notifications (or paste the key in the app, see **Mobile Notifications**):
 
 ```env
-OPENWA_BASE_URL=http://openwa:2785
-OPENWA_SESSION_ID=
-OPENWA_API_KEY=
-WHATSAPP_TO=
+FIREBASE_SERVICE_ACCOUNT_JSON=
 ```
 
-Set the base URL to an address reachable from the Flight Scanner container. Configure the same values under **Admin > Reminders**, then enable WhatsApp there. The session ID is the UUID returned by OpenWA's `GET /api/sessions`; the API key needs permission to send messages. Users can set their phone number in their account profile. For each alert, the app checks the international phone number with `GET /api/sessions/{sessionId}/contacts/check/{number}` and sends to the returned `whatsappId` with `POST /api/sessions/{sessionId}/messages/send-text`. The optional `WHATSAPP_TO` is a fallback recipient.
-
-Mobile notifications (or paste the key in `Admin > Reminders`):
-
-```env
-FIREBASE_SERVICE_ACCOUNT_PATH=/run/secrets/firebase-service-account.json
-```
-
-This is the path of the Firebase service account key inside the container, so the file must be mounted there.
+These values are used until an administrator saves other ones in the app.
 
 Location import:
 
@@ -245,11 +233,7 @@ ports:
   - "18081:8080"
 ```
 
-Then open:
-
-```text
-http://192.168.11.120:18081
-```
+Then use port `18081` in the addresses.
 
 ## nginx And Public Domain
 
@@ -279,28 +263,23 @@ sudo apt install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d flight.veoxer.com
 ```
 
-For production, open the app through:
-
-```text
-https://flight.veoxer.com
-```
+Then set `API_BASE_URL` to `https://flight.veoxer.com` in the configuration of the mobile app.
 
 ## First Startup
 
-1. Open the app.
-2. The first page should ask you to create the admin user.
-3. Create the admin account.
-4. Sign in.
-5. Go through the admin pages and configure integrations.
+1. Install the mobile app, built with the address of your server. See `mobile/README.md`.
+2. Select **Create an account**. The first account on a new server becomes the administrator, so create it before you share the address.
+3. Open **Settings > Administration**.
 
-Important admin pages:
+Administration screens:
 
-- `Admin > Flight API`: enable SerpApi, add one or more API keys, configure alert scan interval.
-- `Admin > Reminders`: enable email, WhatsApp, and/or mobile notification alert channels.
-- `Admin > Management`: configure SMTP for account emails and configure max alert limits.
-- `Admin > Users`: manage users.
+- **Flight data**: SerpApi keys with their searches left, live search on or off, how often alerts are checked, and the Travelpayouts token.
+- **Notifications**: the Firebase key.
+- **Users**: add people, choose administrators, lock accounts.
+- **Alert limits**: how many active alerts each user can have.
+- **Password reset email**: the mail account that sends reset codes.
 
-The default alert scan interval is 3 hours unless changed in the admin UI.
+Alerts are checked every 3 hours unless changed there.
 
 ## SerpApi Behavior
 
@@ -313,7 +292,7 @@ The default alert scan interval is 3 hours unless changed in the admin UI.
 - A month alert makes one calendar request per scan. It makes a second request, for the cheapest day, only to confirm a matching fare.
 - Alerts compare against the fare returned by the search result.
 
-Use dummy mode while testing UI and alerts:
+Use dummy mode while testing the app and alerts:
 
 ```env
 FLIGHTSCANNER_USE_DUMMY_FLIGHT_DATA=true
@@ -330,19 +309,22 @@ FLIGHTSCANNER_USE_DUMMY_FLIGHT_DATA=false
 Travelpayouts is an optional free backup for month searches. It is used when SerpApi has no answer, between two airports and in economy class only. Its fares were seen recently by other travellers, so the app marks them as indicative and a day must be opened to get the current price.
 
 1. In Travelpayouts, find the API token under **Profile > API token**. Do not add it to source files or a URL.
-2. In Flight Scanner, sign in as an admin, open **Admin > Flight API** (`/admin/integrations`), and save the token in the **Travelpayouts** section. The saved token is not shown again; leaving the field blank keeps it.
-3. The same page has a form to test a route.
-
-To remove the token, select **Remove saved token** and save.
+2. In the app, open **Settings > Administration > Flight data** and save the token under **Travelpayouts**. The saved token is not shown again.
 
 ## Mobile Notifications
 
 Alerts reach the Android and iOS app through Firebase Cloud Messaging.
 
 1. In the Firebase console, open **Project settings > Service accounts** and generate a new private key.
-2. In Flight Scanner, open **Admin > Reminders**, paste the whole JSON file in **Firebase service account**, turn on mobile notifications, and save.
-3. Sign in to the mobile app and allow notifications.
-4. Select **Send a test to my devices** on the same page.
+2. Give the file to the server in one of two ways:
+   - In the app, open **Settings > Administration > Notifications**, paste the whole file, and save.
+   - Or encode it in base64 and set it as `FIREBASE_SERVICE_ACCOUNT_JSON` in the stack. This PowerShell command copies the value:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\key.json")) | Set-Clipboard
+```
+
+3. In the app, allow notifications, then select **Settings > Send a test notification**.
 
 The private key can send notifications to every user of the app. Keep it out of the repository.
 
@@ -357,11 +339,10 @@ Typical Gmail settings:
 ```env
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
-SMTP_USERNAME=your.email@gmail.com
+SMTP_USER=your.email@gmail.com
 SMTP_PASSWORD=your_google_app_password
-SMTP_FROM_EMAIL=your.email@gmail.com
-SMTP_FROM_NAME=Flight Scanner
-SMTP_USE_TLS=true
+SMTP_FROM=your.email@gmail.com
+SMTP_USE_STARTTLS=true
 ```
 
 ## Local Development With Visual Studio
@@ -394,10 +375,10 @@ dotnet restore --configfile NuGet.Config
 dotnet run --launch-profile https
 ```
 
-Then open the URL printed by `dotnet run`, usually:
+Then open `/health` at the URL printed by `dotnet run`, usually:
 
 ```text
-https://localhost:7272
+https://localhost:7272/health
 ```
 
 ## Location Translations
@@ -467,7 +448,6 @@ Before pushing to a public repository:
 - Do not commit real passwords in `appsettings.Development.json`.
 - Do not commit SerpApi keys.
 - Do not commit SMTP passwords.
-- Do not commit WhatsApp API secrets.
 - Do not commit the Firebase service account key, Apple `.p8` keys, or Android keystores.
 - Keep `.vs/` ignored.
 - Keep `*.csproj.user` ignored.
@@ -506,24 +486,22 @@ Check:
 Check:
 
 - `FLIGHTSCANNER_USE_DUMMY_FLIGHT_DATA=false`.
-- SerpApi is enabled in `Admin > Flight API`.
-- At least one API key is configured.
-- SerpApi quota is not exhausted.
+- In the app, under **Settings > Administration > Flight data**: live search is on, there is at least one key, and it has searches left.
 
 ### Mobile Notifications Do Not Arrive
 
 Check:
 
-- Mobile notifications are turned on in `Admin > Reminders`.
+- **Settings > Administration > Notifications** shows the connected Firebase project.
 - The app shows that notifications are on, under Settings.
 - The app and the service account key belong to the same Firebase project.
 - For iOS, an APNs key is uploaded in **Firebase > Project settings > Cloud Messaging**.
 
-### Forgot Password Or Confirmation Email Does Not Arrive
+### The Password Reset Email Does Not Arrive
 
 Check:
 
-- SMTP settings in `Admin > Management`.
+- **Settings > Administration > Password reset email** in the app.
 - SMTP host, port, TLS, username, and password.
 - Gmail App Password if using Gmail with 2FA.
 - Spam folder.

@@ -278,7 +278,61 @@ class PriceAlert {
 class Profile {
   Profile.fromJson(Map<String, dynamic> json)
       : email = json['email'] as String? ?? '',
-        name = json['displayName'] as String? ?? '';
+        name = json['displayName'] as String? ?? '',
+        isAdmin = json['isAdmin'] as bool? ?? false,
+        twoStep = json['twoFactorEnabled'] as bool? ?? false;
 
   final String email, name;
+  final bool isAdmin, twoStep;
+}
+
+/// What an administrator sees of the server settings. Keys and passwords are never included.
+class AdminSettings {
+  AdminSettings.fromJson(Map<String, dynamic> json)
+      : this._(json, json['flights'] as Map<String, dynamic>, json['email'] as Map<String, dynamic>,
+            json['limits'] as Map<String, dynamic>);
+
+  AdminSettings._(Map<String, dynamic> json, Map<String, dynamic> flights, Map<String, dynamic> mail,
+      Map<String, dynamic> limits)
+      : searchEnabled = flights['enabled'] as bool,
+        scanMinutes = flights['scanMinutes'] as int,
+        travelpayoutsSaved = json['travelpayoutsSaved'] as bool,
+        firebaseProject = json['firebaseProject'] as String?,
+        mailHost = mail['smtpHost'] as String,
+        mailPort = mail['smtpPort'] as int,
+        mailTls = mail['useStartTls'] as bool,
+        mailFrom = mail['fromAddress'] as String,
+        mailUser = mail['userName'] as String,
+        mailPasswordSaved = mail['passwordSaved'] as bool,
+        maxAlerts = limits['maxAlertsPerUser'] as int,
+        maxMonthAlerts = limits['maxFlexibleAlertsPerUser'] as int,
+        maxDateAlerts = limits['maxSpecificAlertsPerUser'] as int;
+
+  final bool searchEnabled, travelpayoutsSaved, mailTls, mailPasswordSaved;
+  final int scanMinutes, mailPort, maxAlerts, maxMonthAlerts, maxDateAlerts;
+  final String mailHost, mailFrom, mailUser;
+  final String? firebaseProject;
+}
+
+class ApiKey {
+  ApiKey.fromJson(Map<String, dynamic> json)
+      : id = json['id'] as String,
+        masked = json['maskedKey'] as String,
+        searchesLeft = json['searchesLeft'] as int?;
+
+  final String id, masked;
+  final int? searchesLeft;
+}
+
+class ServerUser {
+  ServerUser.fromJson(Map<String, dynamic> json)
+      : id = json['id'] as String,
+        email = json['email'] as String? ?? '',
+        name = json['displayName'] as String? ?? '',
+        isAdmin = json['isAdmin'] as bool,
+        isLocked = json['isLocked'] as bool,
+        isSelf = json['isSelf'] as bool;
+
+  final String id, email, name;
+  final bool isAdmin, isLocked, isSelf;
 }

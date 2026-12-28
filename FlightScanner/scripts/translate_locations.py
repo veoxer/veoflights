@@ -149,7 +149,7 @@ def translate(
     )
     request = urllib.request.Request(
         f"{GOOGLE_TRANSLATE_URL}?{query}",
-        headers={"User-Agent": "FlightScannerLocationTranslator/1.0"},
+        headers={"User-Agent": "VeoFlightsLocationTranslator/1.0"},
     )
 
     for attempt in range(1, max_retries + 2):
