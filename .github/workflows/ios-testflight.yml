@@ -1,16 +1,36 @@
 name: iOS TestFlight
 
 # Needs the secrets listed in mobile/README.md.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  schedule:
+    # TestFlight builds expire after 90 days. A fresh one on the 3rd of each month (04:47 UTC) leaves time to fix a failure.
+    - cron: '47 4 3 * *'
 
 permissions:
   contents: read
+
+concurrency: testflight
 
 defaults:
   run:
     working-directory: mobile
 
 jobs:
+  # GitHub stops schedules in public repositories after 60 days without a commit. Enabling the workflow again restarts that count.
+  keep-schedule:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/ios-testflight.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   upload:
     runs-on: macos-26
     timeout-minutes: 60

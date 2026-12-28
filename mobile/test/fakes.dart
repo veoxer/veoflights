@@ -39,7 +39,7 @@ final marchJson = {
 final march = FareCalendar.fromJson(marchJson);
 
 /// Starts the app on a small phone.
-Future<void> openApp(WidgetTester tester, Map<String, String> stored, MockClientHandler handler) async {
+Future<AppState> openApp(WidgetTester tester, Map<String, String> stored, MockClientHandler handler) async {
   tester.view
     ..physicalSize = const Size(360, 740)
     ..devicePixelRatio = 1;
@@ -48,4 +48,5 @@ Future<void> openApp(WidgetTester tester, Map<String, String> stored, MockClient
   await app.start();
   await tester.pumpWidget(VeoFlightsApp(app));
   await tester.pumpAndSettle();
+  return app;
 }

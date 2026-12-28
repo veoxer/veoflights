@@ -62,7 +62,7 @@ public sealed class NotificationDispatcher(
         var stops = offer.Stops <= 0
             ? Text(culture, "Direct", "Direct", "مباشر")
             : string.Format(CultureInfo.InvariantCulture, Text(culture, "{0} stop(s)", "{0} escale(s)", "{0} توقف"), offer.Stops);
-        return $"{dates} · {offer.Airline} · {stops}\n{Text(culture, "Your target", "Votre objectif", "السعر المستهدف")}: {TargetText(alert, culture)}";
+        return $"{dates} · {offer.Airline} · {stops}\n{Text(culture, "Your target", "Votre objectif", "السعر المستهدف")}: {TargetText(alert, culture)}\n{Text(culture, "Tap to keep or turn off this alert.", "Touchez pour garder ou désactiver cette alerte.", "اضغط لإبقاء هذا التنبيه أو إيقافه.")}";
     }
 
     private static string TargetText(PriceAlert alert, string culture)

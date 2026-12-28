@@ -16,6 +16,32 @@ class AlertsScreen extends StatefulWidget {
 class _AlertsScreenState extends State<AlertsScreen> {
   int _version = 0;
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final matched = AppState.of(context).takeMatchedAlert();
+    if (matched == null) return;
+    _version++;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _askAbout(matched));
+  }
+
+  /// After a notification: keep watching this price, or stop.
+  Future<void> _askAbout(int id) async {
+    if (!mounted) return;
+    final api = AppState.of(context).api;
+    final PriceAlert? alert;
+    try {
+      alert = (await api.alerts()).where((alert) => alert.id == id && alert.isActive).firstOrNull;
+    } catch (_) {
+      return; // The list below shows the error with a retry button.
+    }
+    if (alert == null || !mounted) return;
+    final found = alert;
+    final turnOff = await showModalBottomSheet<bool>(
+        context: context, isScrollControlled: true, builder: (_) => _FoundSheet(found));
+    if (turnOff == true && mounted) await _run(() => api.toggleAlert(id));
+  }
+
   Future<void> _run(Future<void> Function() action) async {
     try {
       await action();
@@ -56,7 +82,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
         load: api.alerts,
         builder: (context, alerts) => alerts.isEmpty
             ? MessageView(
-                icon: Icons.notifications_none,
+                mascot: Mood.asleep,
                 title: s('noAlerts'),
                 text: s('noAlertsText'),
                 action: FilledButton(onPressed: () => AppState.of(context).showTab(0), child: Text(s('search'))))
@@ -71,6 +97,43 @@ class _AlertsScreenState extends State<AlertsScreen> {
                       onDelete: () => _delete(alerts[index])),
                 ),
               ),
+      ),
+    );
+  }
+}
+
+class _FoundSheet extends StatelessWidget {
+  const _FoundSheet(this.alert);
+  final PriceAlert alert;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Center(child: Mascot(Mood.found, size: 128)),
+          const SizedBox(height: 8),
+          Text(s('priceFound'),
+              textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          Center(
+              child: RouteTitle(alert.origin, alert.destination,
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
+          Text(s.alertDates(alert), textAlign: TextAlign.center, style: const TextStyle(color: Palette.muted)),
+          const SizedBox(height: 10),
+          if (alert.lastPrice != null)
+            Center(child: PriceText(alert.lastPrice!, alert.currency, size: 32, color: Palette.low)),
+          Text('${s('target')}: ${s.target(alert)}',
+              textAlign: TextAlign.center, style: const TextStyle(color: Palette.muted)),
+          const SizedBox(height: 18),
+          Text(s('keepAlertText'), textAlign: TextAlign.center),
+          const SizedBox(height: 14),
+          FilledButton(onPressed: () => Navigator.pop(context, false), child: Text(s('keepAlert'))),
+          const SizedBox(height: 10),
+          OutlinedButton(onPressed: () => Navigator.pop(context, true), child: Text(s('turnOffAlert'))),
+        ]),
       ),
     );
   }

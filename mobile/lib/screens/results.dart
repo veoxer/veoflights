@@ -46,7 +46,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
         load: () => AppState.of(context).api.search(query),
         builder: (context, all) {
           final offers = _sorted(all);
-          if (offers.isEmpty) return MessageView(icon: Icons.flight_outlined, text: s('noFlights'));
+          if (offers.isEmpty) return MessageView(mascot: Mood.asleep, text: s('noFlights'));
           final lowest = offers.map((offer) => offer.price).reduce((a, b) => a < b ? a : b);
           return ListView(padding: const EdgeInsets.all(16), children: [
             Wrap(spacing: 8, children: [
@@ -203,7 +203,7 @@ class _OfferScreenState extends State<OfferScreen> {
           Loader<List<Offer>>(
             load: () => AppState.of(context).api.returnFlights(offer),
             builder: (context, offers) => offers.isEmpty
-                ? MessageView(icon: Icons.flight_outlined, text: s('noReturns'))
+                ? MessageView(mascot: Mood.asleep, text: s('noReturns'))
                 : Column(children: [
                     for (final item in offers) ...[
                       OfferCard(item,

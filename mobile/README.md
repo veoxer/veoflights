@@ -58,7 +58,7 @@ Then add these in GitHub, under **Settings > Secrets and variables > Actions**:
 | `APP_STORE_KEY_P8` | The whole content of the `.p8` file |
 | `MOBILE_CONFIG_JSON` | The whole content of your `config.json` |
 
-Run the workflow from the **Actions** tab. When Apple has processed the build, add yourself as an internal tester in TestFlight.
+The workflow also runs by itself on the 3rd of each month, because TestFlight builds expire after 90 days. To build at another time, run it from the **Actions** tab. When Apple has processed the build, add yourself as an internal tester in TestFlight.
 
 ## Android
 

@@ -55,8 +55,9 @@ class _LoaderState<T> extends State<Loader<T>> {
 }
 
 class MessageView extends StatelessWidget {
-  const MessageView({super.key, required this.icon, this.title, required this.text, this.action});
-  final IconData icon;
+  const MessageView({super.key, this.icon, this.mascot, this.title, required this.text, this.action});
+  final IconData? icon;
+  final Mood? mascot;
   final String? title;
   final String text;
   final Widget? action;
@@ -66,7 +67,7 @@ class MessageView extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 40, color: Palette.muted),
+            if (mascot != null) Mascot(mascot!, size: 132) else Icon(icon, size: 40, color: Palette.muted),
             const SizedBox(height: 16),
             if (title != null) ...[
               Text(title!, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
@@ -75,6 +76,109 @@ class MessageView extends StatelessWidget {
             Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Palette.muted, height: 1.45)),
             if (action != null) ...[const SizedBox(height: 20), action!],
           ]),
+        ),
+      );
+}
+
+/// How the VeoFlights plane feels. [mark] has no outline, for dark backgrounds.
+enum Mood { found, asleep, mark }
+
+class Mascot extends StatelessWidget {
+  const Mascot(this.mood, {super.key, this.size = 96});
+  final Mood mood;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Image.asset('assets/brand/mascot-${mood.name}.png',
+      width: size, height: size, filterQuality: FilterQuality.medium, excludeFromSemantics: true);
+}
+
+class Choice<T> {
+  const Choice(this.value, this.label, {this.detail, this.icon, this.badge});
+  final T value;
+  final String label;
+  final String? detail;
+  final IconData? icon;
+
+  /// A short text shown in place of an icon, such as a currency sign.
+  final String? badge;
+}
+
+/// Asks for one of several values in a sheet. Returns null when it is closed without choosing.
+Future<Choice<T>?> showChoices<T>(BuildContext context, String title, List<Choice<T>> choices, T selected) =>
+    showModalBottomSheet<Choice<T>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .7),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Column(children: [
+                  for (final choice in choices)
+                    _ChoiceRow(choice, selected: choice.value == selected, onTap: () => Navigator.pop(context, choice)),
+                ]),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+
+class _ChoiceRow extends StatelessWidget {
+  const _ChoiceRow(this.choice, {required this.selected, required this.onTap});
+  final Choice<Object?> choice;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        selected: selected,
+        button: true,
+        child: Material(
+          color: selected ? const Color(0xFFFFF6D1) : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              child: Row(children: [
+                if (choice.icon != null || choice.badge != null) ...[
+                  Container(
+                    width: 42,
+                    height: 42,
+                    alignment: Alignment.center,
+                    decoration:
+                        BoxDecoration(color: selected ? Palette.yellow : Palette.paper, shape: BoxShape.circle),
+                    child: choice.icon != null
+                        ? Icon(choice.icon, size: 21, color: Palette.ink)
+                        : Text(choice.badge!,
+                            textDirection: TextDirection.ltr,
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                  ),
+                  const SizedBox(width: 14),
+                ],
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(choice.label,
+                        style: TextStyle(fontSize: 16, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+                    if (choice.detail != null)
+                      Text(choice.detail!, style: const TextStyle(fontSize: 13, color: Palette.muted)),
+                  ]),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                    width: 24, child: selected ? const Icon(Icons.check_circle, size: 22, color: Palette.ink) : null),
+              ]),
+            ),
+          ),
         ),
       );
 }

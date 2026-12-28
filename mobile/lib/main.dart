@@ -28,7 +28,7 @@ class AppState extends ChangeNotifier {
       _profile = null;
       _sessionChanged();
     };
-    push.onOpened = () => showTab(1);
+    push.onOpened = openAlert;
   }
 
   final Api api;
@@ -37,6 +37,7 @@ class AppState extends ChangeNotifier {
   final messenger = GlobalKey<ScaffoldMessengerState>();
   Locale? locale;
   int tab = 0;
+  int? _matchedAlert;
   Future<Profile>? _profile;
 
   /// Loaded once per session.
@@ -52,8 +53,12 @@ class AppState extends ChangeNotifier {
     final saved = await api.store.read('language');
     if (saved != null) locale = Locale(saved);
     api.language = saved ?? (S.languages.containsKey(phoneLanguage) ? phoneLanguage : 'en');
-    push.onForeground = (title, body) =>
-        messenger.currentState?.showSnackBar(SnackBar(content: Text([title, body].where((text) => text.isNotEmpty).join('\n'))));
+    push.onForeground = (title, body, alertId) => messenger.currentState?.showSnackBar(SnackBar(
+          content: Text([title, body].where((text) => text.isNotEmpty).join('\n')),
+          action: alertId == null
+              ? null
+              : SnackBarAction(label: S(api.language)('view'), textColor: Palette.yellow, onPressed: () => openAlert(alertId)),
+        ));
     await api.restore();
     await push.start();
     if (api.isSignedIn) unawaited(_afterSignIn());
@@ -94,6 +99,7 @@ class AppState extends ChangeNotifier {
   /// A new navigator drops the open screens, so nothing of one account stays visible in another.
   void _sessionChanged() {
     navigator = GlobalKey<NavigatorState>();
+    _matchedAlert = null;
     notifyListeners();
   }
 
@@ -108,6 +114,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await api.store.write('language', language);
     await api.setLanguage(language);
+  }
+
+  /// Opens the alerts and, for one whose price was found, asks whether to keep it.
+  void openAlert(int? alertId) {
+    _matchedAlert = alertId;
+    showTab(1);
+  }
+
+  /// The alert to ask about, given only once.
+  int? takeMatchedAlert() {
+    final id = _matchedAlert;
+    _matchedAlert = null;
+    return id;
   }
 
   void showTab(int value) {

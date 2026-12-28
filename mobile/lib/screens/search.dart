@@ -19,7 +19,7 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  static const _currencies = ['MAD', 'EUR', 'USD', 'GBP', 'CAD', 'AED', 'SAR'];
+  static const _currencies = {'MAD': 'DH', 'EUR': '€', 'USD': r'$', 'GBP': '£', 'CAD': r'C$', 'AED': 'AED', 'SAR': 'SAR'};
 
   late SearchQuery _query = SearchQuery(month: DateTime(DateTime.now().year, DateTime.now().month + 1));
 
@@ -43,24 +43,44 @@ class _SearchScreenState extends State<SearchScreen> {
       for (var month = DateTime(now.year, now.month); month.year <= now.year + 1; month = DateTime(month.year, month.month + 1))
         month
     ];
-    final month = await showModalBottomSheet<DateTime>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .6),
-          child: ListView(shrinkWrap: true, children: [
-            for (final month in months)
-              ListTile(
-                title: Text(s.month(month)),
-                trailing: month == _query.month ? const Icon(Icons.check) : null,
-                onTap: () => Navigator.pop(context, month),
-              ),
-          ]),
-        ),
-      ),
-    );
-    if (month != null) _set(_query.copyWith(month: month));
+    final month = await showChoices(
+        context, s('month'), [for (final month in months) Choice(month, s.month(month))], _query.month);
+    if (month != null) _set(_query.copyWith(month: month.value));
+  }
+
+  static String _stopsText(S s, int? stops) => s(switch (stops) {
+        null => 'anyStops',
+        0 => 'direct',
+        1 => 'upToOne',
+        _ => 'upToTwo',
+      });
+
+  Future<void> _chooseStops() async {
+    final s = S.of(context);
+    final stops = await showChoices<int?>(
+        context,
+        s('stopsLabel'),
+        [
+          Choice(null, _stopsText(s, null), detail: s('anyStopsText'), icon: Icons.all_inclusive),
+          Choice(0, _stopsText(s, 0), detail: s('directText'), icon: Icons.trending_flat),
+          Choice(1, _stopsText(s, 1), detail: s('upToOneText'), icon: Icons.looks_one_outlined),
+          Choice(2, _stopsText(s, 2), detail: s('upToTwoText'), icon: Icons.looks_two_outlined),
+        ],
+        _query.maxStops);
+    if (stops != null) _set(_query.withMaxStops(stops.value));
+  }
+
+  Future<void> _chooseCurrency() async {
+    final s = S.of(context);
+    final currency = await showChoices(
+        context,
+        s('currency'),
+        [
+          for (final MapEntry(key: code, value: sign) in _currencies.entries)
+            Choice(code, s('currency$code'), detail: code, badge: sign)
+        ],
+        _query.currency);
+    if (currency != null) _set(_query.copyWith(currency: currency.value));
   }
 
   Future<void> _chooseDates() async {
@@ -227,32 +247,26 @@ class _SearchScreenState extends State<SearchScreen> {
           ]),
         ),
         const SizedBox(height: 14),
-        Row(children: [
-          Expanded(
-            child: DropdownButtonFormField<int>(
-              value: _query.maxStops ?? -1,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: s('stopsLabel')),
-              items: [
-                DropdownMenuItem(value: -1, child: Text(s('anyStops'))),
-                DropdownMenuItem(value: 0, child: Text(s('direct'))),
-                DropdownMenuItem(value: 1, child: Text(s('upToOne'))),
-                DropdownMenuItem(value: 2, child: Text(s('upToTwo'))),
-              ],
-              onChanged: (value) => _set(_query.withMaxStops(value == -1 ? null : value)),
-            ),
+        Panel(
+          padding: EdgeInsets.zero,
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(
+                  child: _Field(
+                      icon: Icons.connecting_airports,
+                      label: s('stopsLabel'),
+                      value: _stopsText(s, _query.maxStops),
+                      onTap: _chooseStops)),
+              const VerticalDivider(width: 1),
+              Expanded(
+                  child: _Field(
+                      icon: Icons.payments_outlined,
+                      label: s('currency'),
+                      value: _query.currency,
+                      onTap: _chooseCurrency)),
+            ]),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: DropdownButtonFormField<String>(
-              value: _query.currency,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: s('currency')),
-              items: [for (final code in _currencies) DropdownMenuItem(value: code, child: Text(code))],
-              onChanged: (value) => _set(_query.copyWith(currency: value)),
-            ),
-          ),
-        ]),
+        ),
         const SizedBox(height: 18),
         FilledButton(
             onPressed: _ready ? _search : null, child: Text(s(_query.flexible ? 'searchMonth' : 'searchFlights'))),

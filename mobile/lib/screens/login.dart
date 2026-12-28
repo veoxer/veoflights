@@ -67,7 +67,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 key: _form,
                 child: AutofillGroup(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Align(alignment: AlignmentDirectional.centerStart, child: BrandMark(size: 56)),
+                    const Align(alignment: AlignmentDirectional.centerStart, child: BrandMark(size: 112)),
                     const SizedBox(height: 20),
                     const Text('VeoFlights',
                         style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700)),
@@ -148,14 +148,9 @@ class _LoginScreenState extends State<LoginScreen> {
 }
 
 class BrandMark extends StatelessWidget {
-  const BrandMark({super.key, this.size = 32});
+  const BrandMark({super.key, this.size = 40});
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: Palette.yellow, borderRadius: BorderRadius.circular(size * .2)),
-        child: Transform.rotate(angle: .785, child: Icon(Icons.flight, color: Palette.ink, size: size * .72)),
-      );
+  Widget build(BuildContext context) => Mascot(Mood.mark, size: size);
 }

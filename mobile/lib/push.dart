@@ -17,11 +17,14 @@ class Push {
   final state = ValueNotifier(PushState.notConfigured);
   String? _token;
 
-  /// Called when a notification is tapped.
-  void Function()? onOpened;
+  /// Called when a notification is tapped, with the alert it is about, if any.
+  void Function(int? alertId)? onOpened;
 
   /// Called when a notification arrives while the app is on screen on Android, which shows nothing itself.
-  void Function(String title, String body)? onForeground;
+  void Function(String title, String body, int? alertId)? onForeground;
+
+  static int? _alertId(RemoteMessage message) =>
+      message.data['type'] == 'price_alert' ? int.tryParse('${message.data['alertId']}') : null;
 
   String get _platform => Config.isIos ? 'ios' : 'android';
 
@@ -36,14 +39,15 @@ class Push {
       messaging.onTokenRefresh.listen((token) {
         if (state.value == PushState.on) unawaited(_register(token));
       });
-      FirebaseMessaging.onMessageOpenedApp.listen((_) => onOpened?.call());
+      FirebaseMessaging.onMessageOpenedApp.listen((message) => onOpened?.call(_alertId(message)));
       FirebaseMessaging.onMessage.listen((message) {
         final notification = message.notification;
         if (Config.isAndroid && notification != null) {
-          onForeground?.call(notification.title ?? '', notification.body ?? '');
+          onForeground?.call(notification.title ?? '', notification.body ?? '', _alertId(message));
         }
       });
-      if (await messaging.getInitialMessage() != null) onOpened?.call();
+      final initial = await messaging.getInitialMessage();
+      if (initial != null) onOpened?.call(_alertId(initial));
     } catch (error) {
       debugPrint('Firebase could not start: $error');
     }

@@ -26,6 +26,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/brand/mascot-asleep.png
+    - assets/brand/mascot-found.png
+    - assets/brand/mascot-mark.png
   fonts:
     - family: Readex Pro
       fonts:
@@ -37,5 +41,5 @@ flutter_launcher_icons:
   remove_alpha_ios: true
   min_sdk_android: 23
   image_path: assets/icon/icon.png
-  adaptive_icon_background: "#FFCB05"
+  adaptive_icon_background: assets/icon/background.png
   adaptive_icon_foreground: assets/icon/foreground.png
