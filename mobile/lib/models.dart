@@ -28,7 +28,15 @@ class Place {
   String get shortName => type == 'Airport' ? code : name;
 }
 
-enum Cabin { economy, premiumEconomy, business, first }
+enum Cabin {
+  economy,
+  premiumEconomy,
+  business,
+  first;
+
+  /// The name used by the server.
+  String get api => name[0].toUpperCase() + name.substring(1);
+}
 
 /// What the user is looking for. With [flexible] on, [month] is used instead of the dates.
 class SearchQuery {
@@ -125,7 +133,7 @@ class SearchQuery {
         },
         'adults': adults,
         'children': children,
-        'cabin': cabin.name[0].toUpperCase() + cabin.name.substring(1),
+        'cabin': cabin.api,
         'maxStops': maxStops,
         'currency': currency,
       };
@@ -217,6 +225,7 @@ class Offer {
         duration = parseDuration(json['duration']),
         logoUrl = json['airlineLogoUrl'] as String?,
         departureToken = json['departureToken'] as String?,
+        bookingToken = json['bookingToken'] as String?,
         isReturn = '${json['resultKind']}'.toLowerCase() == 'return',
         legs = [for (final leg in json['itineraryLegs'] as List? ?? []) Leg.fromJson(leg as Map<String, dynamic>)],
         bookingUri = _httpsUri(json['bookingUrl']);
@@ -232,7 +241,7 @@ class Offer {
   final double price;
   final int stops;
   final Duration duration;
-  final String? logoUrl, departureToken;
+  final String? logoUrl, departureToken, bookingToken;
   final bool isReturn;
   final List<Leg> legs;
   final Uri? bookingUri;
@@ -241,6 +250,22 @@ class Offer {
   DateTime? get arriveTime => legs.isEmpty || legs.first.segments.isEmpty ? null : legs.first.segments.last.to.time;
   String get fromCode => legs.isEmpty || legs.first.segments.isEmpty ? origin : legs.first.segments.first.from.code;
   String get toCode => legs.isEmpty || legs.first.segments.isEmpty ? destination : legs.first.segments.last.to.code;
+}
+
+/// An airline's own booking page for one flight.
+class BookingLink {
+  BookingLink.fromJson(Map<String, dynamic> json)
+      : id = json['id'] as String,
+        airline = json['airline'] as String,
+        price = _double(json['price']),
+        currency = json['currency'] as String? ?? '',
+        part = json['part'] as String?;
+
+  final String id, airline, currency;
+  final double? price;
+
+  /// 'Departing' or 'Returning' when each flight is a separate ticket.
+  final String? part;
 }
 
 class PriceAlert {

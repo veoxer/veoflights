@@ -47,6 +47,3 @@ app.*.map.json
 /android/key.properties
 *.jks
 *.p8
-
-# Local and CI Flutter versions pin different packages
-/pubspec.lock

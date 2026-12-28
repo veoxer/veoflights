@@ -6,6 +6,8 @@ The app identifier is `com.veoxer.veoflights` on both platforms. To use another 
 
 ## Run It
 
+Use Flutter 3.50.4, the version pinned in both GitHub workflows. Run `flutter upgrade` if `flutter --version` shows an older one.
+
 ```bash
 flutter pub get
 flutter run --dart-define-from-file=config.json
@@ -57,6 +59,8 @@ Then add these in GitHub, under **Settings > Secrets and variables > Actions**:
 | `APP_STORE_ISSUER_ID` | The issuer ID shown above the keys |
 | `APP_STORE_KEY_P8` | The whole content of the `.p8` file |
 | `MOBILE_CONFIG_JSON` | The whole content of your `config.json` |
+
+The workflow uses Xcode 27, which Apple requires for uploads from April 2027. Apps built with it must use the scene lifecycle, so keep `UIApplicationSceneManifest` in `ios/Runner/Info.plist` and `ios/Runner/SceneDelegate.swift`: without them the app closes at launch. Plugins come through Swift Package Manager, so there is no Podfile.
 
 The workflow also runs by itself on the 3rd of each month, because TestFlight builds expire after 90 days. To build at another time, run it from the **Actions** tab. When Apple has processed the build, add yourself as an internal tester in TestFlight.
 

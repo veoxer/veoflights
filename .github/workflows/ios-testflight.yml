@@ -32,15 +32,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   upload:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
+      # Apple rejects uploads built with an older Xcode from April 2027.
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
       KEY_PATH: ${{ github.workspace }}/../AuthKey.p8
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.38.10
+          flutter-version: 3.50.4
           cache: true
       - name: Write settings and Apple key
         env:

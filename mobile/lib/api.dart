@@ -20,7 +20,6 @@ class ApiException implements Exception {
 class SecureStore {
   const SecureStore();
   static const _storage = FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
     iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
   );
 
@@ -60,7 +59,7 @@ class Api {
 
   Future<void> login(String email, String password, [String? code]) async {
     final json = await _send('POST', '/api/mobile/auth/login',
-        body: {'email': email, 'password': password, if (code != null) 'twoFactorCode': code});
+        body: {'email': email, 'password': password, 'twoFactorCode': ?code});
     await _saveTokens(json as Map<String, dynamic>);
   }
 
@@ -104,7 +103,7 @@ class Api {
   Future<List<Offer>> search(SearchQuery query) async =>
       _offers(await _post('/api/mobile/flights/search', query.toJson()));
 
-  Future<List<Offer>> returnFlights(Offer outbound) async =>
+  Future<List<Offer>> returnFlights(Offer outbound, SearchQuery query) async =>
       _offers(await _authorized('GET', '/api/flights/return-options', query: {
         'departureToken': outbound.departureToken!,
         'currency': outbound.currency,
@@ -112,7 +111,32 @@ class Api {
         'arrivalId': outbound.destination,
         'outboundDate': isoDate(outbound.departDate),
         if (outbound.returnDate != null) 'returnDate': isoDate(outbound.returnDate!),
+        'adults': '${query.adults}',
+        'children': '${query.children}',
+        'cabin': query.cabin.api,
       }));
+
+  /// The airlines that sell [offer] themselves. For a round trip, [offer] is the return flight chosen after [outbound].
+  Future<List<BookingLink>> bookingLinks(Offer offer, SearchQuery query, {Offer? outbound}) async {
+    final first = outbound ?? offer;
+    return [
+      for (final item in await _post('/api/mobile/flights/booking', {
+        'bookingToken': offer.bookingToken,
+        'origin': first.fromCode,
+        'destination': first.toCode,
+        'departDate': isoDate(first.departDate),
+        if (outbound != null) 'returnDate': isoDate(offer.departDate),
+        'adults': query.adults,
+        'children': query.children,
+        'cabin': query.cabin.api,
+        'currency': offer.currency,
+      }) as List)
+        BookingLink.fromJson(item as Map<String, dynamic>)
+    ];
+  }
+
+  /// The page on our server that sends the browser to the airline.
+  Uri bookingPage(BookingLink link) => _base.resolve('/book/${link.id}');
 
   Future<List<PriceAlert>> alerts() async => [
         for (final item in await _authorized('GET', '/api/mobile/alerts') as List)

@@ -105,7 +105,7 @@ class Choice<T> {
 }
 
 /// Asks for one of several values in a sheet. Returns null when it is closed without choosing.
-Future<Choice<T>?> showChoices<T>(BuildContext context, String title, List<Choice<T>> choices, T selected) =>
+Future<Choice<T>?> showChoices<T>(BuildContext context, String title, List<Choice<T>> choices, T? selected) =>
     showModalBottomSheet<Choice<T>>(
       context: context,
       isScrollControlled: true,

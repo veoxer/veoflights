@@ -63,7 +63,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
               OfferCard(offer,
                   roundTrip: query.roundTrip,
                   isLowest: offer.price == lowest,
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OfferScreen(offer)))),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OfferScreen(offer, query)))),
               const SizedBox(height: 10),
             ],
             const SizedBox(height: 6),
@@ -155,14 +155,18 @@ class _AirlineLogo extends StatelessWidget {
     final url = offer.logoUrl;
     return url == null || !url.startsWith('https://')
         ? initials
-        : Image.network(url, width: 36, height: 36, fit: BoxFit.contain, errorBuilder: (_, __, ___) => initials);
+        : Image.network(url, width: 36, height: 36, fit: BoxFit.contain, errorBuilder: (_, _, _) => initials);
   }
 }
 
 /// The stops of one flight and, for a round trip, its return flights.
 class OfferScreen extends StatefulWidget {
-  const OfferScreen(this.offer, {super.key});
+  const OfferScreen(this.offer, this.query, {super.key, this.outbound});
   final Offer offer;
+  final SearchQuery query;
+
+  /// The outbound flight chosen before this return flight.
+  final Offer? outbound;
 
   @override
   State<OfferScreen> createState() => _OfferScreenState();
@@ -171,6 +175,54 @@ class OfferScreen extends StatefulWidget {
 class _OfferScreenState extends State<OfferScreen> {
   // Loading return flights costs one provider search, so it waits for a tap.
   bool _showReturns = false;
+  bool _opening = false;
+
+  /// "Royal Air Maroc" when it flies the whole trip, otherwise null.
+  String? get _airline {
+    final airlines = {
+      for (final offer in [if (widget.outbound != null) widget.outbound!, widget.offer]) ...[
+        offer.airline,
+        for (final leg in offer.legs)
+          for (final segment in leg.segments) segment.airline,
+      ]
+    }..remove('');
+    return airlines.length == 1 ? airlines.first : null;
+  }
+
+  /// Costs one provider search, so it only runs on a tap.
+  Future<void> _book() async {
+    final s = S.of(context);
+    final api = AppState.of(context).api;
+    setState(() => _opening = true);
+    try {
+      final links = await api.bookingLinks(widget.offer, widget.query, outbound: widget.outbound);
+      if (!mounted) return;
+      setState(() => _opening = false);
+      if (links.isEmpty) return showMessage(context, s('noAirlineLink'));
+      final link = links.length == 1
+          ? links.single
+          : (await showChoices<BookingLink>(
+                  context,
+                  s('chooseAirline'),
+                  [
+                    for (final link in links)
+                      Choice(link, link.airline,
+                          detail: [
+                            if (link.part != null) s(link.part == 'Returning' ? 'returnTicket' : 'outboundTicket'),
+                            if (link.price != null) s.money(link.price!, link.currency),
+                          ].join(' · '),
+                          icon: link.part == 'Returning' ? Icons.flight_land : Icons.flight_takeoff)
+                  ],
+                  null))
+              ?.value;
+      if (link == null) return;
+      final opened = await launchUrl(api.bookingPage(link), mode: LaunchMode.externalApplication);
+      if (!opened && mounted) showMessage(context, s('serverError'));
+    } catch (error) {
+      if (mounted) showMessage(context, errorText(context, error));
+      if (mounted) setState(() => _opening = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -183,6 +235,18 @@ class _OfferScreenState extends State<OfferScreen> {
         OfferCard(offer, onTap: null, roundTrip: offer.returnDate != null || offer.isReturn),
         const SizedBox(height: 12),
         for (final leg in offer.legs) Panel(child: _Itinerary(leg)),
+        if ((offer.bookingToken ?? '').isNotEmpty) ...[
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _opening ? null : _book,
+            icon: _opening
+                ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2.5))
+                : const Icon(Icons.airplane_ticket_outlined),
+            label: Text(_airline == null ? s('bookAirline') : s('bookWith', _airline), overflow: TextOverflow.ellipsis),
+          ),
+          const SizedBox(height: 6),
+          Text(s('bookText'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: Palette.muted)),
+        ],
         if (offer.bookingUri != null) ...[
           const SizedBox(height: 12),
           OutlinedButton.icon(
@@ -201,7 +265,7 @@ class _OfferScreenState extends State<OfferScreen> {
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
           Loader<List<Offer>>(
-            load: () => AppState.of(context).api.returnFlights(offer),
+            load: () => AppState.of(context).api.returnFlights(offer, widget.query),
             builder: (context, offers) => offers.isEmpty
                 ? MessageView(mascot: Mood.asleep, text: s('noReturns'))
                 : Column(children: [
@@ -209,7 +273,7 @@ class _OfferScreenState extends State<OfferScreen> {
                       OfferCard(item,
                           roundTrip: true,
                           onTap: () =>
-                              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OfferScreen(item)))),
+                              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OfferScreen(item, widget.query, outbound: offer)))),
                       const SizedBox(height: 10),
                     ],
                   ]),

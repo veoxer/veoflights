@@ -16,7 +16,9 @@ public interface IFlightSearchService
     Task<IReadOnlyList<FlightOffer>> SearchAsync(FlightSearchQuery query, CancellationToken cancellationToken = default);
     Task<FareCalendar> GetMonthCalendarAsync(FlightSearchQuery query, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SerpApiQuota>> GetQuotaAsync(CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<FlightOffer>> GetReturnFlightsAsync(string departureToken, string currency, string? departureId = null, string? arrivalId = null, DateOnly? outboundDate = null, DateOnly? returnDate = null, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<FlightOffer>> GetReturnFlightsAsync(string departureToken, string currency, string? departureId = null, string? arrivalId = null, DateOnly? outboundDate = null, DateOnly? returnDate = null, TripPassengers? passengers = null, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BookingLink>> GetBookingLinksAsync(BookingRequest request, CancellationToken cancellationToken = default);
+    BookingForm? GetBookingForm(string id);
 }
 
 public enum FlightSearchFailureReason { NotConfigured, ProviderError }
@@ -84,8 +86,9 @@ public sealed partial class FlightSearchService(
         FlexibleStayDays = null
     };
 
-    public async Task<IReadOnlyList<FlightOffer>> GetReturnFlightsAsync(string departureToken, string currency, string? departureId = null, string? arrivalId = null, DateOnly? outboundDate = null, DateOnly? returnDate = null, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<FlightOffer>> GetReturnFlightsAsync(string departureToken, string currency, string? departureId = null, string? arrivalId = null, DateOnly? outboundDate = null, DateOnly? returnDate = null, TripPassengers? passengers = null, CancellationToken cancellationToken = default)
     {
+        passengers ??= new TripPassengers();
         if (string.IsNullOrWhiteSpace(departureToken))
         {
             return [];
@@ -93,17 +96,17 @@ public sealed partial class FlightSearchService(
 
         if (UseDummyFlightData())
         {
-            return BuildDummyReturnOffers(departureToken, currency, departureId, arrivalId, outboundDate, returnDate);
+            return BuildDummyReturnOffers(departureToken, currency, departureId, arrivalId, outboundDate, returnDate, passengers);
         }
 
         return await GetCachedOffersAsync(
             ReturnOfferCache,
-            BuildReturnCacheKey(departureToken, currency, departureId, arrivalId, outboundDate, returnDate),
-            () => GetReturnFlightsCoreAsync(departureToken, currency, departureId, arrivalId, outboundDate, returnDate, CancellationToken.None),
+            BuildReturnCacheKey(departureToken, currency, departureId, arrivalId, outboundDate, returnDate, passengers),
+            () => GetReturnFlightsCoreAsync(departureToken, currency, departureId, arrivalId, outboundDate, returnDate, passengers, CancellationToken.None),
             cancellationToken);
     }
 
-    private async Task<IReadOnlyList<FlightOffer>> GetReturnFlightsCoreAsync(string departureToken, string currency, string? departureId, string? arrivalId, DateOnly? outboundDate, DateOnly? returnDate, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<FlightOffer>> GetReturnFlightsCoreAsync(string departureToken, string currency, string? departureId, string? arrivalId, DateOnly? outboundDate, DateOnly? returnDate, TripPassengers passengers, CancellationToken cancellationToken)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var setting = await db.IntegrationSettings.AsNoTracking()
@@ -124,7 +127,7 @@ public sealed partial class FlightSearchService(
         {
             using var document = await SendSerpApiAsync(
                 apiKeys,
-                apiKey => BuildSerpApiReturnUrl(apiKey, departureToken, departureId, arrivalId, outboundDate, returnDate, currency),
+                apiKey => BuildSerpApiReturnUrl(apiKey, departureToken, departureId, arrivalId, outboundDate, returnDate, currency, passengers),
                 cancellationToken);
             return ParseSerpApiOffers(document.RootElement, null, null, null, "Return")
                 .OrderBy(offer => offer.Price)
@@ -234,7 +237,7 @@ public sealed partial class FlightSearchService(
             query.Currency);
     }
 
-    private static string BuildReturnCacheKey(string departureToken, string currency, string? departureId, string? arrivalId, DateOnly? outboundDate, DateOnly? returnDate)
+    private static string BuildReturnCacheKey(string departureToken, string currency, string? departureId, string? arrivalId, DateOnly? outboundDate, DateOnly? returnDate, TripPassengers passengers)
     {
         return string.Join("|",
             "return",
@@ -243,7 +246,8 @@ public sealed partial class FlightSearchService(
             departureId,
             arrivalId,
             outboundDate,
-            returnDate);
+            returnDate,
+            passengers);
     }
 
     private static IReadOnlyList<FlightOffer> BuildDummyOffers(FlightSearchQuery query, bool returns)
@@ -305,8 +309,8 @@ public sealed partial class FlightSearchService(
                 132000,
                 -12 + index,
                 null,
-                returns ? null : $"dummy-token-{index + 1}-{date:yyyyMMdd}",
-                null,
+                returns || query.ReturnFrom is null ? null : $"dummy-token-{index + 1}-{date:yyyyMMdd}",
+                returns || query.ReturnFrom is null ? $"dummy-booking-{index + 1}-{date:yyyyMMdd}" : null,
                 query.ReturnFrom is null ? "One way" : "Round trip",
                 returns ? "Return" : "Departure");
         })
@@ -340,7 +344,7 @@ public sealed partial class FlightSearchService(
         return departureTime.Value.Hour >= from && departureTime.Value.Hour <= to;
     }
 
-    private static IReadOnlyList<FlightOffer> BuildDummyReturnOffers(string departureToken, string currency, string? departureId, string? arrivalId, DateOnly? outboundDate, DateOnly? returnDate)
+    private static IReadOnlyList<FlightOffer> BuildDummyReturnOffers(string departureToken, string currency, string? departureId, string? arrivalId, DateOnly? outboundDate, DateOnly? returnDate, TripPassengers passengers)
     {
         var departDate = outboundDate ?? DateOnly.FromDateTime(DateTime.Today.AddDays(14));
         var query = new FlightSearchQuery(
@@ -357,10 +361,10 @@ public sealed partial class FlightSearchService(
             null,
             null,
             null,
-            1,
+            passengers.Adults,
+            passengers.Children,
             0,
-            0,
-            CabinClass.Economy,
+            passengers.Cabin,
             false,
             null,
             0,
@@ -1052,7 +1056,7 @@ public sealed partial class FlightSearchService(
         return $"{from},{to}";
     }
 
-    private static string BuildSerpApiReturnUrl(string apiKey, string departureToken, string? departureId, string? arrivalId, DateOnly? outboundDate, DateOnly? returnDate, string currency)
+    private static string BuildSerpApiReturnUrl(string apiKey, string departureToken, string? departureId, string? arrivalId, DateOnly? outboundDate, DateOnly? returnDate, string currency, TripPassengers passengers)
     {
         var parameters = new Dictionary<string, string?>
         {
@@ -1068,6 +1072,7 @@ public sealed partial class FlightSearchService(
             ["gl"] = SerpApiGoogleCountry,
             ["output"] = "json"
         };
+        AddPassengers(parameters, passengers);
 
         var queryString = string.Join("&", parameters
             .Where(parameter => !string.IsNullOrWhiteSpace(parameter.Value))

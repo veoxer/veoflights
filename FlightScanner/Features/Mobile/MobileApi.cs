@@ -29,6 +29,7 @@ public static class MobileApi
         api.MapPut("/me/culture", SetCultureAsync);
         api.MapPost("/flights/calendar", GetCalendarAsync);
         api.MapPost("/flights/search", SearchAsync);
+        api.MapPost("/flights/booking", GetBookingLinksAsync);
         api.MapGet("/alerts", GetAlertsAsync);
         api.MapPost("/alerts", CreateAlertAsync);
         api.MapPost("/alerts/{id:int}/toggle", ToggleAlertAsync);
@@ -129,6 +130,19 @@ public static class MobileApi
         return error is not null
             ? Error(error)
             : await GuardProviderAsync(async () => Results.Ok(await search.SearchAsync(query!, cancellationToken)));
+    }
+
+    private static async Task<IResult> GetBookingLinksAsync(MobileBooking input, IFlightSearchService search, CancellationToken cancellationToken)
+    {
+        var currency = input.Currency?.Trim().ToUpperInvariant();
+        return string.IsNullOrWhiteSpace(input.BookingToken) || input.BookingToken.Length > 8192 || !IsAirport(input.Origin) || !IsAirport(input.Destination)
+            ? Results.BadRequest()
+            : await GuardProviderAsync(async () => Results.Ok(await search.GetBookingLinksAsync(new BookingRequest(
+                input.BookingToken, input.Origin, input.Destination, input.DepartDate, input.ReturnDate,
+                new TripPassengers(Math.Clamp(input.Adults, 1, 9), Math.Clamp(input.Children, 0, 9), input.Cabin),
+                currency is { Length: 3 } && currency.All(char.IsAsciiLetterUpper) ? currency : "MAD"), cancellationToken)));
+
+        static bool IsAirport(string? code) => code is { Length: 3 } && code.All(char.IsAsciiLetterUpper);
     }
 
     private static async Task<IResult> GetAlertsAsync(ClaimsPrincipal principal, IDbContextFactory<ApplicationDbContext> dbFactory, CancellationToken cancellationToken)
@@ -383,6 +397,17 @@ public sealed record MobileRefresh(string RefreshToken);
 public sealed record MobileCulture(string Culture);
 public sealed record MobileDeviceInput(string Token, string Platform);
 public sealed record MobileAlert(MobileSearch Search, decimal? MaxPrice, decimal? MinPrice);
+
+public sealed record MobileBooking(
+    string BookingToken,
+    string Origin,
+    string Destination,
+    DateOnly DepartDate,
+    DateOnly? ReturnDate,
+    int Adults,
+    int Children,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<CabinClass>))] CabinClass Cabin,
+    string? Currency);
 
 public sealed record MobileSearch(
     [property: JsonConverter(typeof(JsonStringEnumConverter<LocationType>))] LocationType OriginType,

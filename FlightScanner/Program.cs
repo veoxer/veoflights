@@ -202,6 +202,9 @@ app.MapGet("/api/flights/return-options", async (
     string? arrivalId,
     DateOnly? outboundDate,
     DateOnly? returnDate,
+    int? adults,
+    int? children,
+    CabinClass? cabin,
     IFlightSearchService flightSearch,
     CancellationToken cancellationToken) =>
 {
@@ -210,11 +213,13 @@ app.MapGet("/api/flights/return-options", async (
         return Results.BadRequest();
     }
 
-    var offers = await flightSearch.GetReturnFlightsAsync(departureToken, currency ?? "MAD", departureId, arrivalId, outboundDate, returnDate, cancellationToken);
+    var offers = await flightSearch.GetReturnFlightsAsync(departureToken, currency ?? "MAD", departureId, arrivalId, outboundDate, returnDate,
+        new TripPassengers(Math.Clamp(adults ?? 1, 1, 9), Math.Clamp(children ?? 0, 0, 9), cabin ?? CabinClass.Economy), cancellationToken);
     return Results.Ok(offers);
 }).RequireAuthorization(MobileApi.TokenPolicy);
 
 app.MapMobileApi();
+app.MapBookingPage();
 
 app.Run();
 

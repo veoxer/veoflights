@@ -289,6 +289,7 @@ Alerts are checked every 3 hours unless changed there.
 - Round-trip search prices returned by the first SerpApi call are treated as the full round-trip price.
 - Return flight details are loaded only when a user opens the selected departure flight details.
 - A month search makes one request to the Google Flights Calendar engine and returns the lowest fare of each day. It is cached for one hour. Opening a day makes one normal search.
+- **Book with** an airline makes one search when it is tapped, and none again for ten minutes. The app then opens `/book/{id}`, a public page on this server that sends the browser to the airline through Google. The link stops working after twenty minutes.
 - A month alert makes one calendar request per scan. It makes a second request, for the cheapest day, only to confirm a matching fare.
 - Alerts compare against the fare returned by the search result.
 

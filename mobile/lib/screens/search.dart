@@ -437,7 +437,7 @@ class _PlacePickerState extends State<PlacePicker> {
                           style: const TextStyle(color: Palette.muted)))
                   : ListView.separated(
                       itemCount: places.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      separatorBuilder: (_, _) => const Divider(height: 1),
                       itemBuilder: (context, index) {
                         final place = places[index];
                         return ListTile(
