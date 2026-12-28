@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using FlightScanner.Data;
 using FlightScanner.Features.Flights;
 using FlightScanner.Features.Integrations;
+using FlightScanner.Features.Notifications;
 using Microsoft.EntityFrameworkCore;
 
 namespace FlightScanner.Features.Alerts;
@@ -20,6 +21,7 @@ public sealed class NotificationDispatcher(
     IDbContextFactory<ApplicationDbContext> dbFactory,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
+    IPushSender pushSender,
     ILogger<NotificationDispatcher> logger) : INotificationDispatcher
 {
     public async Task DispatchPriceMatchAsync(PriceAlert alert, FlightOffer offer, CancellationToken cancellationToken = default)
@@ -40,19 +42,20 @@ public sealed class NotificationDispatcher(
             await SendWhatsAppAsync(alert, whatsAppRecipient, subject, body, settings.WhatsApp.Options, cancellationToken);
         }
 
-        if (settings.WebPush.Enabled)
+        if (settings.PushEnabled && alert.NotifyByPush)
         {
-            var pushReady = !string.IsNullOrWhiteSpace(settings.WebPush.Options.PublicKey)
-                && !string.IsNullOrWhiteSpace(settings.WebPush.Options.PrivateKey);
-            await RecordAttemptAsync(
-                alert.Id,
-                "Push",
+            var result = await pushSender.SendToUserAsync(
                 alert.UserId,
-                subject,
-                body,
-                pushReady,
-                pushReady ? "Browser push subscription stored. Web Push sender delivery is ready for implementation." : "Mobile notifications are enabled but VAPID keys are not configured.",
+                new PushMessage(
+                    subject,
+                    BuildPushBody(alert, offer, culture),
+                    new Dictionary<string, string> { ["type"] = "price_alert", ["alertId"] = alert.Id.ToString(CultureInfo.InvariantCulture) }),
                 cancellationToken);
+            // A user without the app installed is not a failed delivery.
+            if (result.Status != PushStatus.NoDevices)
+            {
+                await RecordAttemptAsync(alert.Id, "Push", alert.UserId, subject, body, result.Status == PushStatus.Sent, result.Error, cancellationToken);
+            }
         }
     }
 
@@ -150,7 +153,7 @@ public sealed class NotificationDispatcher(
                 emailSetting?.Enabled ?? false,
                 EmailOptionsResolver.MergeWithConfigurationFallback(emailSetting?.SettingsJson, configuration)),
             Read<WhatsAppOptions>(settings, IntegrationKind.WhatsApp),
-            Read<WebPushOptions>(settings, IntegrationKind.WebPush));
+            settings.FirstOrDefault(item => item.Kind == IntegrationKind.Firebase)?.Enabled ?? false);
     }
 
     private async Task RecordAttemptAsync(int? alertId, string channel, string recipient, string subject, string body, bool succeeded, string? error, CancellationToken cancellationToken)
@@ -179,6 +182,17 @@ public sealed class NotificationDispatcher(
             "ar" => $"تنبيه رحلة: {alert.Origin} إلى {alert.Destination} بسعر {offer.Price:0.##} {offer.Currency}",
             _ => $"Flight alert: {alert.Origin} to {alert.Destination} at {offer.Price:0.##} {offer.Currency}"
         };
+    }
+
+    private static string BuildPushBody(PriceAlert alert, FlightOffer offer, string culture)
+    {
+        var dates = offer.ReturnDate is { } returnDate
+            ? $"{FormatDate(offer.DepartDate, culture)} – {FormatDate(returnDate, culture)}"
+            : FormatDate(offer.DepartDate, culture);
+        var stops = offer.Stops <= 0
+            ? Text(culture, "Direct", "Direct", "مباشر")
+            : string.Format(CultureInfo.InvariantCulture, Text(culture, "{0} stop(s)", "{0} escale(s)", "{0} توقف"), offer.Stops);
+        return $"{dates} · {offer.Airline} · {stops}\n{Text(culture, "Your target", "Votre objectif", "السعر المستهدف")}: {TargetText(alert, culture)}";
     }
 
     private static string BuildAlertMessage(PriceAlert alert, FlightOffer offer, string culture)
@@ -280,7 +294,7 @@ public sealed class NotificationDispatcher(
             : Text(culture, "selected month", "mois choisi", "الشهر المحدد");
         var weekday = alert.FlexibleDepartureDay is { } departureDay
             ? cultureInfo.DateTimeFormat.GetDayName(departureDay)
-            : Text(culture, "selected weekday", "jour choisi", "اليوم المحدد");
+            : Text(culture, "any day", "tous les jours", "أي يوم");
         var matched = offer.ReturnDate is { } returnDate
             ? $"{FormatDate(offer.DepartDate, culture)} -> {FormatDate(returnDate, culture)}"
             : FormatDate(offer.DepartDate, culture);
@@ -365,7 +379,7 @@ public sealed class NotificationDispatcher(
     private sealed record ReminderDeliverySettings(
         EnabledOptions<EmailOptions> Email,
         EnabledOptions<WhatsAppOptions> WhatsApp,
-        EnabledOptions<WebPushOptions> WebPush);
+        bool PushEnabled);
 
     private sealed record EnabledOptions<T>(bool Enabled, T Options);
 }

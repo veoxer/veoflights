@@ -52,6 +52,21 @@ public sealed class PriceAlert
     public decimal? LastObservedPrice { get; set; }
     public DateTimeOffset? LastMatchedAt { get; set; }
     public ICollection<FlightScanResult> ScanResults { get; set; } = [];
+
+    /// <summary>The upper target, including alerts saved before min and max targets were split.</summary>
+    public decimal? EffectiveMaxTarget => MaxTargetPrice ?? (TargetMode != "Min" && TargetPrice > 0 ? TargetPrice : null);
+
+    public decimal? EffectiveMinTarget => MinTargetPrice ?? (TargetMode == "Min" && TargetPrice > 0 ? TargetPrice : null);
+
+    public bool Matches(decimal price) =>
+        (EffectiveMaxTarget is { } max && price <= max) || (EffectiveMinTarget is { } min && price >= min);
+
+    public FlightSearchQuery ToSearchQuery() => new(
+        OriginType, Origin, DestinationType, Destination,
+        DepartFrom, DepartTo, ReturnFrom, ReturnTo,
+        FlexibleDates, FlexibleYear, FlexibleMonth, FlexibleDepartureDay, FlexibleStayDays,
+        Adults, Children, Infants, Cabin, DirectOnly, MaxStops, CheckedBags,
+        OutboundTimeFromHour, OutboundTimeToHour, ReturnTimeFromHour, ReturnTimeToHour, Currency);
 }
 
 public sealed class FlightScanResult

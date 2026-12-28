@@ -7,19 +7,17 @@
 @using System.Globalization
 @using FlightScanner.Features.Integrations
 @using FlightScanner.Features.Localization
+@using Microsoft.AspNetCore.WebUtilities
 @inject IFlightSearchService FlightSearch
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject AuthenticationStateProvider AuthStateProvider
 
-<PageTitle>@T("Search")</PageTitle>
+<PageTitle>@T("SearchFlights")</PageTitle>
 
-<section class="flight-hero">
-    <div class="trip-mode-row" data-trip-mode-group>
-        <button type="button" class="trip-mode-button @(IsOneWay ? "" : "active")" data-trip-mode-option="Return">@T("Return")</button>
-        <button type="button" class="trip-mode-button @(IsOneWay ? "active" : "")" data-trip-mode-option="OneWay">@T("OneWay")</button>
-    </div>
+<section class="band search-band">
+    <h1>@T("SearchFlights")</h1>
 
-    <form id="flight-search-form" method="get" action="/search#fare-results" class="search-native-form" autocomplete="off" data-enhance="false">
+    <form id="flight-search-form" method="get" action="/search#fare-results" class="search-native-form search-panel" autocomplete="off" data-enhance="false">
         <input type="hidden" name="tripType" value="@TripType" data-trip-type-value />
         <input type="hidden" name="dateMode" value="@DateMode" data-date-mode-value />
         <input type="hidden" name="originType" data-location-type="origin" value="@OriginType" />
@@ -27,163 +25,75 @@
         <input type="hidden" name="originCode" data-location-code="origin" value="@OriginCode" />
         <input type="hidden" name="destinationCode" data-location-code="destination" value="@DestinationCode" />
 
-        <div class="flight-search-bar">
-            <div class="travel-field location-field" data-location-box="origin">
-                <label for="origin">@T("From")</label>
-                <div class="field-control-shell">
-                    <input id="origin" name="origin" class="travel-input location-input" value="@Origin" data-location-input="origin" data-location-selected-value="@Origin" data-location-invalid-message="@T("ChooseSuggestedLocation")" autocomplete="off" placeholder="@T("CountryCityAirport")" required />
-                    <button type="button" class="field-clear-button" data-location-clear="origin" aria-label="@T("Clear")" hidden="@string.IsNullOrWhiteSpace(Origin)">×</button>
+        <div class="search-modes">
+            <div class="segmented" data-trip-mode-group>
+                <button type="button" class="@(IsOneWay ? "" : "active")" data-trip-mode-option="Return">@T("RoundTrip")</button>
+                <button type="button" class="@(IsOneWay ? "active" : "")" data-trip-mode-option="OneWay">@T("OneWay")</button>
+            </div>
+            <div class="segmented" data-date-mode-group>
+                <button type="button" class="@(!IsFlexibleDates ? "active" : "")" data-date-mode-option="Specific">@T("SpecificDates")</button>
+                <button type="button" class="@(IsFlexibleDates ? "active" : "")" data-date-mode-option="Flexible">@T("FlexibleDates")</button>
+            </div>
+        </div>
+
+        <div class="search-fields">
+            <div class="route-fields">
+                <div class="travel-field" data-location-box="origin">
+                    <label for="origin">@T("From")</label>
+                    <div class="field-control-shell">
+                        <input id="origin" name="origin" class="travel-input" value="@Origin" data-location-input="origin" data-location-selected-value="@Origin" data-location-invalid-message="@T("ChooseSuggestedLocation")" autocomplete="off" placeholder="@T("CountryCityAirport")" required />
+                        <button type="button" class="field-clear-button" data-location-clear="origin" aria-label="@T("Clear")" hidden="@string.IsNullOrWhiteSpace(Origin)">×</button>
+                    </div>
+                    <div class="location-menu" data-location-menu="origin" hidden></div>
                 </div>
-                <div class="location-menu" data-location-menu="origin" hidden></div>
+
+                <button type="button" class="route-swap-button" data-route-swap aria-label="@T("SwapRoute")"><Icon Name="swap" /></button>
+
+                <div class="travel-field" data-location-box="destination">
+                    <label for="destination">@T("To")</label>
+                    <div class="field-control-shell">
+                        <input id="destination" name="destination" class="travel-input" value="@Destination" data-location-input="destination" data-location-selected-value="@Destination" data-location-invalid-message="@T("ChooseSuggestedLocation")" autocomplete="off" placeholder="@T("CountryCityAirport")" required />
+                        <button type="button" class="field-clear-button" data-location-clear="destination" aria-label="@T("Clear")" hidden="@string.IsNullOrWhiteSpace(Destination)">×</button>
+                    </div>
+                    <div class="location-menu" data-location-menu="destination" hidden></div>
+                </div>
             </div>
 
-            <button type="button" class="route-swap-button" data-route-swap aria-label="@T("SwapRoute")">⇄</button>
-
-            <div class="travel-field location-field" data-location-box="destination">
-                <label for="destination">@T("To")</label>
-                <div class="field-control-shell">
-                    <input id="destination" name="destination" class="travel-input location-input" value="@Destination" data-location-input="destination" data-location-selected-value="@Destination" data-location-invalid-message="@T("ChooseSuggestedLocation")" autocomplete="off" placeholder="@T("CountryCityAirport")" required />
-                    <button type="button" class="field-clear-button" data-location-clear="destination" aria-label="@T("Clear")" hidden="@string.IsNullOrWhiteSpace(Destination)">×</button>
-                </div>
-                <div class="location-menu" data-location-menu="destination" hidden></div>
-            </div>
-
-            <div class="travel-field date-mode-field">
-                <label>@T("DateMode")</label>
-                <div class="date-mode-toggle" data-date-mode-group>
-                    <button type="button" class="date-mode-button @(!IsFlexibleDates ? "active" : "")" data-date-mode-option="Specific">@T("SpecificDates")</button>
-                    <button type="button" class="date-mode-button @(IsFlexibleDates ? "active" : "")" data-date-mode-option="Flexible">@T("FlexibleDates")</button>
-                </div>
-            </div>
-
-            <div class="travel-field compact-field date-time-field" data-specific-date-field hidden="@IsFlexibleDates">
+            <div class="travel-field" data-specific-date-field hidden="@IsFlexibleDates">
                 <label for="depart">@T("Depart")</label>
                 <div class="date-picker-field">
-                    <input id="depart" name="depart" class="travel-input date-text-input" value="@Depart" data-flight-date="depart" inputmode="none" autocomplete="off" placeholder="@T("AddDate")" readonly disabled="@IsFlexibleDates" />
+                    <input id="depart" name="depart" class="travel-input" value="@Depart" data-flight-date="depart" inputmode="none" autocomplete="off" placeholder="@T("AddDate")" readonly disabled="@IsFlexibleDates" />
                     <button type="button" class="field-clear-button" data-date-clear="depart" aria-label="@T("Clear")" disabled="@IsFlexibleDates" hidden="@string.IsNullOrWhiteSpace(Depart)">×</button>
-                    <button type="button" class="date-picker-button" data-date-toggle="depart" aria-label="@T("Depart")" disabled="@IsFlexibleDates">▦</button>
-                </div>
-                <div class="date-time-window">
-                    <label for="outboundTimeFrom">@T("OutboundTime")</label>
-                    <div>
-                        <select id="outboundTimeFrom" name="outboundTimeFrom" class="time-filter-input time-filter-select" disabled="@IsFlexibleDates" data-custom-select data-time-range="outbound-specific" data-time-bound="start">
-                            @foreach (var option in TimeOptions)
-                            {
-                                <option value="@option.Value" selected="@(OutboundTimeFrom == option.Value)">@option.Label</option>
-                            }
-                        </select>
-                        <span>@T("ToLower")</span>
-                        <select name="outboundTimeTo" class="time-filter-input time-filter-select" disabled="@IsFlexibleDates" data-custom-select data-time-range="outbound-specific" data-time-bound="end">
-                            @foreach (var option in TimeOptions)
-                            {
-                                <option value="@option.Value" selected="@(OutboundTimeTo == option.Value)">@option.Label</option>
-                            }
-                        </select>
-                    </div>
+                    <button type="button" class="date-picker-button" data-date-toggle="depart" aria-label="@T("Depart")" disabled="@IsFlexibleDates"><Icon Name="calendar" /></button>
                 </div>
             </div>
 
-            <div class="travel-field compact-field date-time-field" data-return-field data-specific-date-field hidden="@(IsOneWay || IsFlexibleDates)">
+            <div class="travel-field" data-return-field data-specific-date-field hidden="@(IsOneWay || IsFlexibleDates)">
                 <label for="returnDate">@T("ReturnDate")</label>
                 <div class="date-picker-field">
-                    <input id="returnDate" name="returnDate" class="travel-input date-text-input" value="@ReturnDate" data-flight-date="return" inputmode="none" autocomplete="off" placeholder="@T("AddDate")" readonly disabled="@(IsOneWay || IsFlexibleDates)" />
+                    <input id="returnDate" name="returnDate" class="travel-input" value="@ReturnDate" data-flight-date="return" inputmode="none" autocomplete="off" placeholder="@T("AddDate")" readonly disabled="@(IsOneWay || IsFlexibleDates)" />
                     <button type="button" class="field-clear-button" data-date-clear="return" aria-label="@T("Clear")" disabled="@(IsOneWay || IsFlexibleDates)" hidden="@string.IsNullOrWhiteSpace(ReturnDate)">×</button>
-                    <button type="button" class="date-picker-button" data-date-toggle="return" aria-label="@T("ReturnDate")">▦</button>
-                </div>
-                <div class="date-time-window" data-return-time-field>
-                    <label for="returnTimeFrom">@T("ReturnTime")</label>
-                    <div>
-                        <select id="returnTimeFrom" name="returnTimeFrom" class="time-filter-input time-filter-select" disabled="@IsOneWay" data-custom-select data-time-range="return-specific" data-time-bound="start">
-                            @foreach (var option in TimeOptions)
-                            {
-                                <option value="@option.Value" selected="@(ReturnTimeFrom == option.Value)">@option.Label</option>
-                            }
-                        </select>
-                        <span>@T("ToLower")</span>
-                        <select name="returnTimeTo" class="time-filter-input time-filter-select" disabled="@IsOneWay" data-custom-select data-time-range="return-specific" data-time-bound="end">
-                            @foreach (var option in TimeOptions)
-                            {
-                                <option value="@option.Value" selected="@(ReturnTimeTo == option.Value)">@option.Label</option>
-                            }
-                        </select>
-                    </div>
+                    <button type="button" class="date-picker-button" data-date-toggle="return" aria-label="@T("ReturnDate")"><Icon Name="calendar" /></button>
                 </div>
             </div>
 
-            <div class="travel-field compact-field" data-flexible-date-field hidden="@(!IsFlexibleDates)">
-                <label for="flexibleMonth">@T("Month")</label>
-                <select id="flexibleMonth" name="flexibleMonth" class="travel-input" data-custom-select data-custom-select-search="true">
-                    @foreach (var month in Enumerable.Range(1, 12))
+            <div class="travel-field" data-flexible-date-field hidden="@(!IsFlexibleDates)">
+                <label for="month">@T("Month")</label>
+                <select id="month" name="month" class="travel-input" data-custom-select disabled="@(!IsFlexibleDates)">
+                    @foreach (var month in MonthOptions)
                     {
-                        <option value="@month" selected="@(FlexibleMonth == month)">@CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(month)</option>
+                        <option value="@MonthValue(month)" selected="@(Month == MonthValue(month))">@MonthLabel(month)</option>
                     }
                 </select>
             </div>
 
-            <div class="travel-field compact-field" data-flexible-date-field hidden="@(!IsFlexibleDates)">
-                <label for="flexibleYear">@T("Year")</label>
-                <input id="flexibleYear" name="flexibleYear" class="travel-input" type="number" min="2020" max="2100" value="@FlexibleYear" />
-            </div>
-
-            <div class="travel-field compact-field" data-flexible-date-field hidden="@(!IsFlexibleDates)">
-                <label for="flexibleDepartureDay">@T("Weekday")</label>
-                <select id="flexibleDepartureDay" name="flexibleDepartureDay" class="travel-input" data-custom-select>
-                    @foreach (var day in Weekdays)
-                    {
-                        <option value="@day" selected="@(SelectedFlexibleDepartureDay == day)">@CultureInfo.CurrentCulture.DateTimeFormat.GetDayName(day)</option>
-                    }
-                </select>
-            </div>
-
-            <div class="travel-field compact-field" data-flexible-date-field data-flexible-stay-field hidden="@(!IsFlexibleDates || IsOneWay)">
-                <label for="flexibleStayDays">@T("StayDays")</label>
-                <input id="flexibleStayDays" name="flexibleStayDays" class="travel-input" type="number" min="1" max="365" value="@FlexibleStayDays" disabled="@IsOneWay" />
-            </div>
-
-            <div class="travel-field compact-field time-window-field" data-flexible-date-field hidden="@(!IsFlexibleDates)">
-                <label>@T("OutboundTime")</label>
-                <div class="date-time-window standalone-time-window">
-                    <div>
-                        <select name="outboundTimeFrom" class="time-filter-input time-filter-select" disabled="@(!IsFlexibleDates)" data-custom-select data-time-range="outbound-flexible" data-time-bound="start">
-                            @foreach (var option in TimeOptions)
-                            {
-                                <option value="@option.Value" selected="@(OutboundTimeFrom == option.Value)">@option.Label</option>
-                            }
-                        </select>
-                        <span>@T("ToLower")</span>
-                        <select name="outboundTimeTo" class="time-filter-input time-filter-select" disabled="@(!IsFlexibleDates)" data-custom-select data-time-range="outbound-flexible" data-time-bound="end">
-                            @foreach (var option in TimeOptions)
-                            {
-                                <option value="@option.Value" selected="@(OutboundTimeTo == option.Value)">@option.Label</option>
-                            }
-                        </select>
-                    </div>
-                </div>
-            </div>
-
-            <div class="travel-field compact-field time-window-field" data-flexible-date-field data-flexible-return-only-field hidden="@(!IsFlexibleDates || IsOneWay)">
-                <label>@T("ReturnTime")</label>
-                <div class="date-time-window standalone-time-window">
-                    <div>
-                        <select name="returnTimeFrom" class="time-filter-input time-filter-select" disabled="@(!IsFlexibleDates || IsOneWay)" data-custom-select data-time-range="return-flexible" data-time-bound="start">
-                            @foreach (var option in TimeOptions)
-                            {
-                                <option value="@option.Value" selected="@(ReturnTimeFrom == option.Value)">@option.Label</option>
-                            }
-                        </select>
-                        <span>@T("ToLower")</span>
-                        <select name="returnTimeTo" class="time-filter-input time-filter-select" disabled="@(!IsFlexibleDates || IsOneWay)" data-custom-select data-time-range="return-flexible" data-time-bound="end">
-                            @foreach (var option in TimeOptions)
-                            {
-                                <option value="@option.Value" selected="@(ReturnTimeTo == option.Value)">@option.Label</option>
-                            }
-                        </select>
-                    </div>
-                </div>
+            <div class="travel-field" data-flexible-date-field data-flexible-stay-field hidden="@(!IsFlexibleDates || IsOneWay)">
+                <label for="stayDays">@T("StayDays")</label>
+                <input id="stayDays" name="stayDays" class="travel-input" type="number" min="1" max="@MaxStayDays" value="@StayDays" disabled="@(!IsFlexibleDates || IsOneWay)" />
             </div>
 
             <div class="travel-field traveller-field">
-                <button type="button" class="traveller-button" data-traveller-toggle>
+                <button type="button" class="traveller-button" data-traveller-toggle data-traveller-one="@T("Traveller")" data-traveller-many="@T("Travellers")">
                     <span>@T("TravellersCabin")</span>
                     <strong data-traveller-summary>@TravellerSummary</strong>
                 </button>
@@ -202,9 +112,9 @@
                             <span>@T("Aged18")</span>
                         </div>
                         <div class="stepper">
-                            <button type="button" data-step="adults" data-delta="-1">-</button>
+                            <button type="button" data-step="adults" data-delta="-1" aria-label="@T("Adults") −1">−</button>
                             <span data-count="adults">@Adults</span>
-                            <button type="button" data-step="adults" data-delta="1">+</button>
+                            <button type="button" data-step="adults" data-delta="1" aria-label="@T("Adults") +1">+</button>
                         </div>
                     </div>
 
@@ -214,37 +124,50 @@
                             <span>@T("Aged0To17")</span>
                         </div>
                         <div class="stepper">
-                            <button type="button" data-step="children" data-delta="-1">-</button>
+                            <button type="button" data-step="children" data-delta="-1" aria-label="@T("Children") −1">−</button>
                             <span data-count="children">@Children</span>
-                            <button type="button" data-step="children" data-delta="1">+</button>
+                            <button type="button" data-step="children" data-delta="1" aria-label="@T("Children") +1">+</button>
                         </div>
                     </div>
 
-                    <button type="button" class="btn btn-primary w-100" data-traveller-apply>@T("Apply")</button>
+                    <button type="button" class="btn btn-dark w-100" data-traveller-apply>@T("Apply")</button>
                 </div>
             </div>
 
             <input type="hidden" name="adults" value="@Adults" data-hidden-count="adults" />
             <input type="hidden" name="children" value="@Children" data-hidden-count="children" />
-            <button type="submit" name="run" value="true" class="btn btn-primary flight-search-button">@T("Search")</button>
+            <button type="submit" name="run" value="true" class="btn btn-primary search-submit">@T("Search")</button>
         </div>
 
-        <div class="flight-filter-row">
-            <label class="filter-check">
-                <input type="checkbox" name="nearbyAirports" value="true" checked="@NearbyAirports" />
-                <span>@T("AddNearbyAirports")</span>
-            </label>
-            <label class="filter-check">
-                <input type="checkbox" name="directOnly" value="true" checked="@DirectOnly" />
-                <span>@T("DirectFlights")</span>
-            </label>
+        <div class="search-filters">
             <div class="filter-inline">
-                <label for="currency">@T("Currency")</label>
+                <label for="maxStops">@T("StopsLabel")</label>
+                <select id="maxStops" name="maxStops" class="form-select" data-custom-select>
+                    <option value="" selected="@(MaxStops is null)">@T("AnyStops")</option>
+                    <option value="0" selected="@(MaxStops == 0)">@T("DirectFlights")</option>
+                    <option value="1" selected="@(MaxStops == 1)">@T("UpToOneStop")</option>
+                    <option value="2" selected="@(MaxStops >= 2)">@T("UpToTwoStops")</option>
+                </select>
+            </div>
+            <div class="filter-inline filter-times">
+                <label for="outboundTimeFrom">@T("OutboundTime")</label>
+                @TimeSelect("outboundTimeFrom", OutboundTimeFrom, "outbound", "start")
+                <span>–</span>
+                @TimeSelect("outboundTimeTo", OutboundTimeTo, "outbound", "end")
+            </div>
+            <div class="filter-inline filter-times" data-return-time-field hidden="@IsOneWay">
+                <label for="returnTimeFrom">@T("ReturnTime")</label>
+                @TimeSelect("returnTimeFrom", ReturnTimeFrom, "return", "start")
+                <span>–</span>
+                @TimeSelect("returnTimeTo", ReturnTimeTo, "return", "end")
+            </div>
+            <div class="filter-inline">
+                <label>@T("Currency")</label>
                 <div class="currency-combobox" data-currency-combobox>
                     <input type="hidden" id="currency" name="currency" value="@Currency" data-currency-value />
                     <button type="button" class="currency-combobox-button" data-currency-toggle>
-                        <span data-currency-symbol>@CurrencySymbol(Currency)</span>
                         <strong data-currency-code>@Currency</strong>
+                        <span data-currency-symbol>@CurrencySymbol(Currency)</span>
                     </button>
                     <div class="currency-menu" data-currency-menu hidden>
                         <input type="search" class="form-control" data-currency-search placeholder="@T("SearchCurrency")" />
@@ -252,264 +175,334 @@
                     </div>
                 </div>
             </div>
-            <div class="filter-inline">
-                <label for="maxStops">@T("MaxStops")</label>
-                <input id="maxStops" name="maxStops" class="form-control" type="number" min="0" max="4" value="@MaxStops" />
-            </div>
-            <div class="filter-inline">
-                <label for="checkedBags">@T("CheckedBags")</label>
-                <input id="checkedBags" name="checkedBags" class="form-control" type="number" min="0" max="9" value="@CheckedBags" />
-            </div>
         </div>
     </form>
-
-    <div class="search-loading-overlay" data-search-loading hidden>
-        <div class="search-loading-panel">
-            <span class="search-loading-spinner" aria-hidden="true"></span>
-            <strong>@T("SearchingFlights")</strong>
-        </div>
-    </div>
 </section>
 
-<div class="results-page-loading" data-results-page-loading role="status" aria-live="polite" hidden>
-    <div class="results-page-loading-panel">
-        <span class="search-loading-spinner" aria-hidden="true"></span>
+<div class="page-loading" data-search-loading role="status" aria-live="polite" hidden>
+    <div class="page-loading-panel">
+        <span class="spinner" aria-hidden="true"></span>
+        <strong>@T("SearchingFlights")</strong>
+    </div>
+</div>
+<div class="page-loading" data-results-page-loading role="status" aria-live="polite" hidden>
+    <div class="page-loading-panel">
+        <span class="spinner" aria-hidden="true"></span>
         <strong>@T("PreparingResults")</strong>
     </div>
 </div>
 
 @if (!string.IsNullOrWhiteSpace(message))
 {
-    <div class="alert @(messageIsError ? "alert-danger" : "alert-info") mt-3">@message</div>
+    <div class="alert @(messageIsError ? "alert-danger" : "alert-info") mt-4" role="@(messageIsError ? "alert" : "status")">@message</div>
 }
 
-@if (searchIsPending)
+@if (calendar is { Fares.Count: > 0 } fares && calendarQuery is not null)
 {
-    <section class="results-preparing" aria-live="polite">
-        <div class="results-preparing-heading">
-            <span class="search-loading-spinner" aria-hidden="true"></span>
+    var cheapest = fares.Cheapest!;
+    var monthStart = new DateOnly(fares.Year, fares.Month, 1);
+    var byDay = fares.Fares.ToDictionary(fare => fare.DepartDate);
+    <section id="fare-results" class="month-results" data-enhance-nav="false">
+        <div class="section-heading">
             <div>
-                <strong>@T("PreparingResults")</strong>
-                <span>@T("SearchingFlights")</span>
+                <h2>@string.Format(CultureInfo.CurrentCulture, T("FaresInMonth"), MonthLabel(monthStart))</h2>
+                <p><bdi>@Origin</bdi> <Icon Name="arrow" Class="flip-rtl" /> <bdi>@Destination</bdi>
+                    @if (calendarQuery.FlexibleStayDays is { } stay && !IsOneWay)
+                    {
+                        <span>· <bdi>@string.Format(CultureInfo.CurrentCulture, T("StayNights"), stay)</bdi></span>
+                    }
+                </p>
             </div>
+            @AlertButton
         </div>
-        <div class="results-preparing-grid" aria-hidden="true">
-            @for (var index = 0; index < 3; index++)
-            {
-                <div class="result-skeleton-card">
-                    <span></span>
-                    <span></span>
-                    <span></span>
+
+        <div class="month-layout">
+            <div class="month-card">
+                <div class="month-nav">
+                    @if (monthStart > MonthOptions[0])
+                    {
+                        <a href="@MonthUrl(monthStart.AddMonths(-1))"><Icon Name="back" Class="flip-rtl" /> @MonthLabel(monthStart.AddMonths(-1), "MMM")</a>
+                    }
+                    else
+                    {
+                        <span></span>
+                    }
+                    <strong>@MonthLabel(monthStart)</strong>
+                    @if (monthStart < MonthOptions[^1])
+                    {
+                        <a href="@MonthUrl(monthStart.AddMonths(1))">@MonthLabel(monthStart.AddMonths(1), "MMM") <Icon Name="arrow" Class="flip-rtl" /></a>
+                    }
+                    else
+                    {
+                        <span></span>
+                    }
                 </div>
-            }
+                <div class="fare-month">
+                    @foreach (var weekday in WeekdayOrder)
+                    {
+                        <span class="fare-weekday">@CultureInfo.CurrentUICulture.DateTimeFormat.GetAbbreviatedDayName(weekday)</span>
+                    }
+                    @for (var blank = 0; blank < ((int)monthStart.DayOfWeek - (int)WeekdayOrder[0] + 7) % 7; blank++)
+                    {
+                        <span class="fare-blank"></span>
+                    }
+                    @for (var date = monthStart; date.Month == monthStart.Month; date = date.AddDays(1))
+                    {
+                        if (byDay.TryGetValue(date, out var fare))
+                        {
+                            <a class="fare-day @(fare.IsLow ? "low" : "") @(fare == cheapest ? "cheapest" : "")" href="@DayUrl(fare)"
+                               aria-label="@LongDate(date): @FormatPrice(fare.Price) @fare.Currency">
+                                <span>@date.Day</span>
+                                <strong>@FormatPrice(fare.Price)</strong>
+                            </a>
+                        }
+                        else
+                        {
+                            <span class="fare-day none"><span>@date.Day</span><strong>–</strong></span>
+                        }
+                    }
+                </div>
+                <p class="month-legend"><span class="low-swatch"></span> @T("LowFareLegend") · @fares.Fares[0].Currency</p>
+            </div>
+
+            <aside class="month-summary">
+                <div class="cheapest-day">
+                    <span>@T("CheapestDay")</span>
+                    <strong class="price">@FormatPrice(cheapest.Price) <small>@cheapest.Currency</small></strong>
+                    <p>
+                        @LongDate(cheapest.DepartDate)
+                        @if (cheapest.ReturnDate is { } back)
+                        {
+                            <br />@($"{T("ReturnDate")}: {LongDate(back)}")
+                        }
+                    </p>
+                    <a class="btn btn-primary w-100" href="@DayUrl(cheapest)">@T("SeeFlights")</a>
+                </div>
+                <dl class="month-facts">
+                    <dt>@T("TypicalFare")</dt>
+                    <dd>@FormatPrice(MedianPrice(fares)) @cheapest.Currency</dd>
+                    <dt>@T("HighestFare")</dt>
+                    <dd>@FormatPrice(fares.Fares.Max(fare => fare.Price)) @cheapest.Currency</dd>
+                </dl>
+                <p class="hint">@T(fares.Indicative ? "CalendarIndicative" : "CalendarHint")</p>
+                <p class="hint">@fares.Source · @string.Format(CultureInfo.CurrentCulture, T("FaresFetchedAt"), fares.FetchedAt.UtcDateTime.ToString("g", CultureInfo.CurrentCulture))</p>
+            </aside>
         </div>
     </section>
 }
-else
-{
-    <div data-results-cache-target>
-        @if (offers.Count > 0)
-        {
-            <div data-results-cache-source>
-                <div id="fare-results" class="price-alert-entry" data-results-scroll-anchor>
-                    <button type="button"
-                            class="price-alert-button"
-                            data-price-alert-open
-                            data-policy-max="@alertPolicy.MaxAlertsPerUser"
-                            data-policy-flexible="@alertPolicy.MaxFlexibleAlertsPerUser"
-                            data-policy-specific="@alertPolicy.MaxSpecificAlertsPerUser"
-                            data-active-total="@activeAlertCount"
-                            data-active-flexible="@activeFlexibleAlertCount"
-                            data-active-specific="@activeSpecificAlertCount"
-                            data-alert-kind="@(IsFlexibleDates ? "Flexible" : "Specific")"
-                            data-total-limit-message="@T("ActiveAlertLimitReached")"
-                            data-flexible-limit-message="@T("ActiveFlexibleAlertLimitReached")"
-                            data-specific-limit-message="@T("ActiveSpecificAlertLimitReached")">
-                        <span class="price-alert-bell" aria-hidden="true"></span>
-                        <strong>@T("GetPriceAlerts")</strong>
-                    </button>
-                </div>
-                <div class="section-heading">
-                    <div>
-                        <h2>@T("FareResults")</h2>
-                        <p>@string.Format(CultureInfo.CurrentCulture, T("OffersFound"), offers.Count, Origin, Destination)</p>
-                    </div>
-                    <div class="result-pagination-controls" data-result-pagination>
-                        <label for="resultPageSize">@T("PageSize")</label>
-                        <select id="resultPageSize" class="form-select" data-results-page-size data-custom-select>
-                            <option value="5">5</option>
-                            <option value="10" selected>10</option>
-                            <option value="20">20</option>
-                            <option value="50">50</option>
-                            <option value="all">@T("All")</option>
-                        </select>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-results-prev>@T("Previous")</button>
-                        <span data-results-page-status></span>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-results-next>@T("Next")</button>
-                    </div>
-                </div>
-                <div class="results-grid" data-results-grid>
-                    @foreach (var offer in offers)
+
+<div data-results-cache-target>
+    @if (offers.Count > 0)
+    {
+        <div data-results-cache-source>
+            <div id="fare-results" data-results-scroll-anchor>
+            @if (BackToMonth is { } backMonth)
+            {
+                <a class="back-link" href="@MonthUrl(backMonth)" data-enhance-nav="false"><Icon Name="back" Class="flip-rtl" /> @string.Format(CultureInfo.CurrentCulture, T("BackToMonth"), MonthLabel(backMonth))</a>
+            }
+            <div class="section-heading">
+                <div>
+                    <h2>@T("FareResults")</h2>
+                    <p>@string.Format(CultureInfo.CurrentCulture, T("OffersFound"), offers.Count, Origin, Destination)</p>
+                    @if (resultsFetchedAt is { } fetchedAt)
                     {
-                        <details class="result-card itinerary-result"
-                                 data-flight-result
-                                 data-result-kind="@offer.ResultKind"
-                                 data-return-token="@offer.DepartureToken"
-                                 data-return-departure-id="@offer.Origin"
-                                 data-return-arrival-id="@offer.Destination"
-                                 data-return-outbound-date="@offer.DepartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)"
-                                 data-return-date="@FormatDateAttribute(offer.ReturnDate)"
-                                 data-currency="@offer.Currency"
-                                 data-return-title="@T("ReturnFlight")"
-                                 data-loading-text="@T("LoadingReturnFlight")"
-                                 data-error-text="@T("ReturnFlightUnavailable")"
-                                 data-price-symbol="@CurrencySymbol(offer.Currency)"
-                                 data-duration-label="@T("TravelTime")"
-                                 data-layover-label="@T("Layover")"
-                                 data-emissions-label="@T("EmissionsEstimate")"
-                                 data-co2-label="@T("KgCo2e")">
-                            <summary class="result-summary">
-                                <div class="airline-identity">
-                                    <span class="airline-logo-fallback">@AirlineInitials(offer.Airline)</span>
-                                    <img class="airline-logo" src="@AirlineLogoUrl(offer)" alt="" loading="lazy" onload="this.previousElementSibling.hidden=true" onerror="this.hidden=true" />
-                                    <span>
-                                        <strong>@offer.Airline @offer.FlightNumber</strong>
-                                        <span>@offer.TripType · @offer.Provider</span>
-                                    </span>
-                                </div>
-                                <div>
-                                    <strong>@CurrencySymbol(offer.Currency) @offer.Price.ToString("0.##") @offer.Currency</strong>
-                                    <span>@PriceSubtitle(offer)</span>
-                                </div>
-                                <div>
-                                    <strong>@offer.DepartDate.ToString("dd/MM/yyyy")</strong>
-                                    <span>@offer.Origin @T("ToLower") @offer.Destination</span>
-                                </div>
-                                <div>
-                                    <strong>@(offer.CarbonEmissionsGrams is { } grams ? $"{FormatKilograms(grams)} {T("KgCo2e")}" : T("Details"))</strong>
-                                    <span>@offer.Stops @(offer.Stops == 1 ? T("Stop") : T("Stops")) · @FormatDuration(offer.Duration)</span>
-                                </div>
-                                <span class="expand-chevron" aria-hidden="true">⌄</span>
-                            </summary>
-
-                            <div class="itinerary-details">
-                                @foreach (var leg in offer.ItineraryLegs)
-                                {
-                                    <section class="flight-leg">
-                                        <div class="flight-leg-heading">
-                                            <div>
-                                                <strong>@LegTitle(leg.Kind)</strong>
-                                                <span>@(leg.Date?.ToString("ddd, dd MMM", CultureInfo.CurrentCulture) ?? T("DateUnavailable"))</span>
-                                            </div>
-                                            <span>@T("TravelTime"): @FormatDuration(leg.Duration)</span>
-                                        </div>
-
-                                        <div class="flight-timeline">
-                                            @for (var segmentIndex = 0; segmentIndex < leg.Segments.Count; segmentIndex++)
-                                            {
-                                                var segment = leg.Segments[segmentIndex];
-                                                <div class="flight-segment">
-                                                    <div class="timeline-rail">
-                                                        <span></span>
-                                                        <i></i>
-                                                        <span></span>
-                                                    </div>
-                                                    <div class="segment-main">
-                                                        <div class="segment-airports">
-                                                            <strong>@FormatTime(segment.DepartureAirport.Time)</strong>
-                                                            <span>@AirportLabel(segment.DepartureAirport)</span>
-                                                            <strong>@FormatTime(segment.ArrivalAirport.Time)</strong>
-                                                            <span>@AirportLabel(segment.ArrivalAirport)</span>
-                                                        </div>
-                                                        <div class="segment-meta">
-                                                            <span>@FormatDuration(segment.Duration)</span>
-                                                            <span>@segment.Airline</span>
-                                                            @if (!string.IsNullOrWhiteSpace(segment.TravelClass))
-                                                            {
-                                                                <span>@segment.TravelClass</span>
-                                                            }
-                                                            @if (!string.IsNullOrWhiteSpace(segment.Airplane))
-                                                            {
-                                                                <span>@segment.Airplane</span>
-                                                            }
-                                                            @if (!string.IsNullOrWhiteSpace(segment.FlightNumber))
-                                                            {
-                                                                <span>@segment.FlightNumber</span>
-                                                            }
-                                                        </div>
-                                                        @if (segment.Extensions.Count > 0)
-                                                        {
-                                                            <div class="flight-tags">
-                                                                @foreach (var item in segment.Extensions.Take(4))
-                                                                {
-                                                                    <span>@item</span>
-                                                                }
-                                                            </div>
-                                                        }
-                                                    </div>
-                                                </div>
-
-                                                @if (segmentIndex < leg.Layovers.Count)
-                                                {
-                                                    var layover = leg.Layovers[segmentIndex];
-                                                    <div class="layover-row">
-                                                        <span>@T("Layover"): @FormatDuration(layover.Duration)</span>
-                                                        <strong>@layover.Name @(!string.IsNullOrWhiteSpace(layover.Code) ? $"({layover.Code})" : "")</strong>
-                                                        @if (layover.Overnight)
-                                                        {
-                                                            <em>@T("Overnight")</em>
-                                                        }
-                                                    </div>
-                                                }
-                                            }
-                                        </div>
-                                    </section>
-                                }
-
-                                <div class="flight-detail-side">
-                                    @if (offer.CarbonEmissionsGrams is { } emissions)
-                                    {
-                                        <span>@T("EmissionsEstimate"): @FormatKilograms(emissions) @T("KgCo2e")</span>
-                                    }
-                                    @if (offer.EmissionsDifferencePercent is { } difference)
-                                    {
-                                        <span>@T("EmissionsDifference"): @FormatSignedPercent(difference)</span>
-                                    }
-                                    @foreach (var item in offer.Extensions.Take(4))
-                                    {
-                                        <span>@item</span>
-                                    }
-                                </div>
-
-                                @if (!string.IsNullOrWhiteSpace(offer.BookingUrl) && offer.BookingUrl != "#")
-                                {
-                                    <div class="row-actions itinerary-actions">
-                                        <a class="btn btn-sm btn-outline-primary" href="@offer.BookingUrl" target="_blank" rel="noopener">@T("Open")</a>
-                                    </div>
-                                }
-                            </div>
-                        </details>
+                        <p class="hint">@string.Format(CultureInfo.CurrentCulture, T("FaresFetchedAt"), fetchedAt.UtcDateTime.ToString("g", CultureInfo.CurrentCulture))</p>
                     }
                 </div>
-                <div class="result-pagination-controls result-pagination-bottom" data-result-pagination>
-                    <label>@T("PageSize")</label>
-                    <select class="form-select" data-results-page-size data-custom-select aria-label="@T("PageSize")">
-                        <option value="5">5</option>
-                        <option value="10" selected>10</option>
-                        <option value="20">20</option>
-                        <option value="50">50</option>
-                        <option value="all">@T("All")</option>
-                    </select>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-results-prev>@T("Previous")</button>
-                    <span data-results-page-status></span>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-results-next>@T("Next")</button>
-                </div>
+                @AlertButton
             </div>
-        }
-    </div>
-}
+            </div>
+            <div class="result-pagination-controls" data-result-pagination>
+                <label for="resultSort">@T("SortBy")</label>
+                <select id="resultSort" class="form-select sort-select" data-results-sort>
+                    <option value="price">@T("SortPrice")</option>
+                    <option value="duration">@T("SortDuration")</option>
+                    <option value="stops">@T("SortStops")</option>
+                    <option value="departure">@T("SortDeparture")</option>
+                </select>
+                <label for="resultPageSize" class="ms-auto">@T("PageSize")</label>
+                <select id="resultPageSize" class="form-select size-select" data-results-page-size>
+                    <option value="5">5</option>
+                    <option value="10" selected>10</option>
+                    <option value="20">20</option>
+                    <option value="50">50</option>
+                    <option value="all">@T("All")</option>
+                </select>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-results-prev>@T("Previous")</button>
+                <span data-results-page-status></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-results-next>@T("Next")</button>
+            </div>
+            <div class="results-grid" data-results-grid>
+                @foreach (var offer in offers)
+                {
+                    var firstLeg = offer.ItineraryLegs.FirstOrDefault();
+                    var firstSegment = firstLeg?.Segments.FirstOrDefault();
+                    var lastSegment = firstLeg?.Segments.LastOrDefault();
+                    <details class="result-card itinerary-result"
+                             data-flight-result
+                             data-result-price="@offer.Price.ToString(CultureInfo.InvariantCulture)"
+                             data-result-duration="@offer.Duration.TotalMinutes.ToString(CultureInfo.InvariantCulture)"
+                             data-result-stops="@offer.Stops"
+                             data-result-departure="@(offer.ItineraryLegs.FirstOrDefault()?.Segments.FirstOrDefault()?.DepartureAirport.Time?.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture) ?? offer.DepartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))"
+                             data-result-kind="@offer.ResultKind"
+                             data-return-token="@offer.DepartureToken"
+                             data-return-departure-id="@offer.Origin"
+                             data-return-arrival-id="@offer.Destination"
+                             data-return-outbound-date="@offer.DepartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)"
+                             data-return-date="@FormatDateAttribute(offer.ReturnDate)"
+                             data-currency="@offer.Currency"
+                             data-return-title="@T("ReturnFlight")"
+                             data-stop-label="@T("Stop")"
+                             data-stops-label="@T("Stops")"
+                             data-direct-label="@T("Direct")"
+                             data-loading-text="@T("LoadingReturnFlight")"
+                             data-error-text="@T("ReturnFlightUnavailable")"
+                             data-total-label="@T("RoundTripTotal")"
+                             data-duration-label="@T("TravelTime")"
+                             data-layover-label="@T("Layover")"
+                             data-emissions-label="@T("EmissionsEstimate")"
+                             data-co2-label="@T("KgCo2e")">
+                        <summary class="result-summary">
+                            <div class="airline-identity">
+                                <span class="airline-logo-fallback">@AirlineInitials(offer.Airline)</span>
+                                @if (AirlineLogoUrl(offer) is { } logoUrl)
+                                {
+                                    <img class="airline-logo" src="@logoUrl" alt="" loading="lazy" onload="this.previousElementSibling.hidden=true" onerror="this.hidden=true" />
+                                }
+                                <span>
+                                    <strong>@offer.Airline</strong>
+                                    <span>@offer.FlightNumber · @offer.DepartDate.ToString("ddd d MMM", CultureInfo.CurrentUICulture)</span>
+                                </span>
+                            </div>
+                            <div class="route-track">
+                                <span><strong>@FormatTime(firstSegment?.DepartureAirport.Time)</strong><span>@(firstSegment?.DepartureAirport.Code ?? offer.Origin)</span></span>
+                                <span class="track-line"><span>@FormatDuration(offer.Duration)</span><i></i><span>@StopsLabel(offer.Stops)</span></span>
+                                <span><strong>@FormatTime(lastSegment?.ArrivalAirport.Time)</strong><span>@(lastSegment?.ArrivalAirport.Code ?? offer.Destination)</span></span>
+                            </div>
+                            <div class="result-price">
+                                <strong>@FormatPrice(offer.Price) <small>@offer.Currency</small></strong>
+                                <span>@PriceSubtitle(offer)</span>
+                            </div>
+                            <span class="expand-chevron" aria-hidden="true"><Icon Name="chevron" /></span>
+                        </summary>
 
-@if (!searchIsPending && offers.Count > 0)
+                        <div class="itinerary-details">
+                            @foreach (var leg in offer.ItineraryLegs)
+                            {
+                                <section class="flight-leg">
+                                    <div class="flight-leg-heading">
+                                        <div>
+                                            <strong>@LegTitle(leg.Kind)</strong>
+                                            <span>@(leg.Date?.ToString("ddd, dd MMM", CultureInfo.CurrentCulture) ?? T("DateUnavailable"))</span>
+                                        </div>
+                                        <span>@T("TravelTime"): @FormatDuration(leg.Duration)</span>
+                                    </div>
+
+                                    <div class="flight-timeline">
+                                        @for (var segmentIndex = 0; segmentIndex < leg.Segments.Count; segmentIndex++)
+                                        {
+                                            var segment = leg.Segments[segmentIndex];
+                                            <div class="flight-segment">
+                                                <div class="timeline-rail">
+                                                    <span></span>
+                                                    <i></i>
+                                                    <span></span>
+                                                </div>
+                                                <div class="segment-main">
+                                                    <div class="segment-airports">
+                                                        <strong>@FormatTime(segment.DepartureAirport.Time)</strong>
+                                                        <span>@AirportLabel(segment.DepartureAirport)</span>
+                                                        <strong>@FormatTime(segment.ArrivalAirport.Time)</strong>
+                                                        <span>@AirportLabel(segment.ArrivalAirport)</span>
+                                                    </div>
+                                                    <div class="segment-meta">
+                                                        <span>@FormatDuration(segment.Duration)</span>
+                                                        <span>@segment.Airline</span>
+                                                        @if (!string.IsNullOrWhiteSpace(segment.TravelClass))
+                                                        {
+                                                            <span>@segment.TravelClass</span>
+                                                        }
+                                                        @if (!string.IsNullOrWhiteSpace(segment.Airplane))
+                                                        {
+                                                            <span>@segment.Airplane</span>
+                                                        }
+                                                        @if (!string.IsNullOrWhiteSpace(segment.FlightNumber))
+                                                        {
+                                                            <span>@segment.FlightNumber</span>
+                                                        }
+                                                    </div>
+                                                    @if (segment.Extensions.Count > 0)
+                                                    {
+                                                        <div class="flight-tags">
+                                                            @foreach (var item in segment.Extensions.Take(4))
+                                                            {
+                                                                <span>@item</span>
+                                                            }
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </div>
+
+                                            @if (segmentIndex < leg.Layovers.Count)
+                                            {
+                                                var layover = leg.Layovers[segmentIndex];
+                                                <div class="layover-row">
+                                                    <span>@T("Layover"): @FormatDuration(layover.Duration)</span>
+                                                    <strong>@layover.Name @(!string.IsNullOrWhiteSpace(layover.Code) ? $"({layover.Code})" : "")</strong>
+                                                    @if (layover.Overnight)
+                                                    {
+                                                        <em>@T("Overnight")</em>
+                                                    }
+                                                </div>
+                                            }
+                                        }
+                                    </div>
+                                </section>
+                            }
+
+                            <div class="flight-detail-side">
+                                @if (offer.CarbonEmissionsGrams is { } emissions)
+                                {
+                                    <span>@T("EmissionsEstimate"): @FormatKilograms(emissions) @T("KgCo2e")</span>
+                                }
+                                @if (offer.EmissionsDifferencePercent is { } difference)
+                                {
+                                    <span>@T("EmissionsDifference"): @FormatSignedPercent(difference)</span>
+                                }
+                                @foreach (var item in offer.Extensions.Take(4))
+                                {
+                                    <span>@item</span>
+                                }
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(offer.BookingUrl) && offer.BookingUrl != "#")
+                            {
+                                <div class="row-actions itinerary-actions">
+                                    <a class="btn btn-sm btn-outline-primary" href="@offer.BookingUrl" target="_blank" rel="noopener">@T("Open")</a>
+                                </div>
+                            }
+                        </div>
+                    </details>
+                }
+            </div>
+            <div class="result-pagination-controls result-pagination-bottom" data-result-pagination>
+                <label>@T("PageSize")</label>
+                <select class="form-select size-select" data-results-page-size aria-label="@T("PageSize")">
+                    <option value="5">5</option>
+                    <option value="10" selected>10</option>
+                    <option value="20">20</option>
+                    <option value="50">50</option>
+                    <option value="all">@T("All")</option>
+                </select>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-results-prev>@T("Previous")</button>
+                <span data-results-page-status></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-results-next>@T("Next")</button>
+            </div>
+        </div>
+    }
+</div>
+
+@if (offers.Count > 0 || calendar is { Fares.Count: > 0 })
 {
     <div class="price-alert-modal"
          data-price-alert-modal
@@ -577,7 +570,7 @@ else
     </section>
 </div>
 
-@if (!searchIsPending && airlineLinks.Count > 0)
+@if (airlineLinks.Count > 0)
 {
     <details class="airline-direct-panel">
         <summary class="airline-direct-summary">
@@ -587,7 +580,7 @@ else
                     <p>@T("AirlineDirectSubtitle")</p>
                 </div>
                 <span class="carrier-pill">@airlineLinks.Count</span>
-                <span class="expand-chevron" aria-hidden="true">⌄</span>
+                <span class="expand-chevron" aria-hidden="true"><Icon Name="chevron" /></span>
             </div>
         </summary>
         <div class="airline-direct-body">
@@ -645,18 +638,12 @@ else
     [Parameter, SupplyParameterFromQuery(Name = "returnDate")]
     public string ReturnDate { get; set; } = "";
 
-    [Parameter, SupplyParameterFromQuery(Name = "flexibleYear")]
-    public int? FlexibleYear { get; set; }
+    /// <summary>The month to search, as yyyy-MM. On an exact-date search it is the month the user came from.</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "month")]
+    public string? Month { get; set; }
 
-    [Parameter, SupplyParameterFromQuery(Name = "flexibleMonth")]
-    public int? FlexibleMonth { get; set; }
-
-    [Parameter, SupplyParameterFromQuery(Name = "flexibleDepartureDay")]
-    public string FlexibleDepartureDay { get; set; } = nameof(DayOfWeek.Monday);
-
-    [Parameter, SupplyParameterFromQuery(Name = "flexibleStayDays")]
-    public int FlexibleStayDays { get; set; } = 4;
-
+    [Parameter, SupplyParameterFromQuery(Name = "stayDays")]
+    public int StayDays { get; set; } = DefaultStayDays;
 
     [Parameter, SupplyParameterFromQuery(Name = "adults")]
     public int Adults { get; set; } = 1;
@@ -667,23 +654,8 @@ else
     [Parameter, SupplyParameterFromQuery(Name = "cabin")]
     public string CabinQuery { get; set; } = nameof(CabinClass.Economy);
 
-    [Parameter, SupplyParameterFromQuery(Name = "directOnly")]
-    public bool DirectOnly { get; set; }
-
-    [Parameter, SupplyParameterFromQuery(Name = "nearbyAirports")]
-    public bool NearbyAirports { get; set; }
-
-    [Parameter, SupplyParameterFromQuery(Name = "originNearby")]
-    public bool OriginNearby { get; set; }
-
-    [Parameter, SupplyParameterFromQuery(Name = "destinationNearby")]
-    public bool DestinationNearby { get; set; }
-
     [Parameter, SupplyParameterFromQuery(Name = "maxStops")]
-    public int? MaxStops { get; set; } = 1;
-
-    [Parameter, SupplyParameterFromQuery(Name = "checkedBags")]
-    public int CheckedBags { get; set; }
+    public int? MaxStops { get; set; }
 
     [Parameter, SupplyParameterFromQuery(Name = "outboundTimeFrom")]
     public string? OutboundTimeFrom { get; set; }
@@ -740,7 +712,7 @@ else
     ];
     private static readonly IReadOnlyList<TimeOption> TimeOptions =
     [
-        new("", "--:--"),
+        new("", "—"),
         ..Enumerable.Range(0, 24)
             .Select(hour => new TimeOption($"{hour:00}:00", $"{hour:00}:00"))
             .ToList()
@@ -748,54 +720,58 @@ else
 
     private IReadOnlyList<FlightOffer> offers = [];
     private IReadOnlyList<AirlineSearchLink> airlineLinks = [];
-    private List<FlightLocation> locations = [];
+    private readonly List<FlightLocation> locations = [];
+    private FareCalendar? calendar;
+    private FlightSearchQuery? calendarQuery;
+    private bool cameFromMonth;
     private AlertPolicyOptions alertPolicy = new();
     private int activeAlertCount;
     private int activeFlexibleAlertCount;
     private int activeSpecificAlertCount;
     private string? message;
     private bool messageIsError;
-    private bool searchIsPending;
+    private DateTimeOffset? resultsFetchedAt;
     private readonly HashSet<string> processedExecutionKeys = [];
-    private static readonly TimeSpan SearchPageCacheDuration = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan SearchPageCacheDuration = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan AlertSaveGateDuration = TimeSpan.FromSeconds(20);
     private static readonly ConcurrentDictionary<string, Lazy<Task<SearchPageCacheEntry>>> SearchPageCache = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, DateTimeOffset> RecentAlertSaveKeys = new(StringComparer.Ordinal);
-    private static readonly IReadOnlyList<DayOfWeek> Weekdays =
-    [
-        DayOfWeek.Monday,
-        DayOfWeek.Tuesday,
-        DayOfWeek.Wednesday,
-        DayOfWeek.Thursday,
-        DayOfWeek.Friday,
-        DayOfWeek.Saturday,
-        DayOfWeek.Sunday
-    ];
+    private const int DefaultStayDays = 7;
+    private const int MaxStayDays = 60;
+
+    /// <summary>This month and the next eleven, which is as far ahead as airlines usually sell.</summary>
+    private readonly IReadOnlyList<DateOnly> MonthOptions = Enumerable.Range(0, 12)
+        .Select(offset => new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(offset))
+        .ToList();
+
+    private static IReadOnlyList<DayOfWeek> WeekdayOrder =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar"
+            ? [DayOfWeek.Saturday, DayOfWeek.Sunday, DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday]
+            : [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
 
     private CabinClass Cabin => Enum.TryParse<CabinClass>(CabinQuery, ignoreCase: true, out var cabin) ? cabin : CabinClass.Economy;
     private string TravellerSummary => $"{Adults + Children} {(Adults + Children == 1 ? T("Traveller") : T("Travellers"))}, {CabinLabel(Cabin)}";
     private bool IsOneWay => string.Equals(TripType, "OneWay", StringComparison.OrdinalIgnoreCase);
     private bool IsFlexibleDates => string.Equals(DateMode, "Flexible", StringComparison.OrdinalIgnoreCase);
-    private DayOfWeek SelectedFlexibleDepartureDay => ParseFlexibleDepartureDay();
+    private DateOnly? BackToMonth => cameFromMonth && !IsFlexibleDates && TryParseMonth(Month, out var month) ? month : null;
 
     protected override async Task OnParametersSetAsync()
     {
+        cameFromMonth = !string.IsNullOrWhiteSpace(Month);
         NormalizeInputDefaults();
-        searchIsPending = false;
 
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-            locations = await db.FlightLocations.AsNoTracking()
-                .OrderBy(location => location.Type)
-                .ThenBy(location => location.Name)
-                .Take(2000)
-                .ToListAsync();
             await AddPostedLocationsAsync(db);
             await LoadAlertPolicyStateAsync(db);
 
             if (!Run && !SaveAlert)
             {
+                calendar = null;
+                offers = [];
+                airlineLinks = [];
+                resultsFetchedAt = null;
                 return;
             }
 
@@ -803,20 +779,49 @@ else
 
             if (!TryBuildQuery(out var query, out var validationMessage))
             {
+                offers = [];
+                airlineLinks = [];
+                resultsFetchedAt = null;
                 SetMessage(validationMessage, isError: true);
                 return;
             }
 
             NormalizeDisplay(query);
+            if (query.FlexibleDates)
+            {
+                offers = [];
+                airlineLinks = [];
+                if (SaveAlert)
+                {
+                    await SaveAlertAsync(query);
+                    await LoadAlertPolicyStateAsync(db);
+                }
+
+                // Cached for an hour, so showing the month again after saving an alert costs nothing.
+                calendarQuery = query;
+                calendar = await FlightSearch.GetMonthCalendarAsync(query);
+                if (calendar.Fares.Count == 0 && !SaveAlert)
+                {
+                    SetMessage(string.Format(CultureInfo.CurrentCulture, T("CalendarEmpty"), MonthLabel(new DateOnly(calendar.Year, calendar.Month, 1))));
+                }
+
+                return;
+            }
+
             var executionKey = BuildExecutionKey(SaveAlert ? "save" : "search", query);
             if (!processedExecutionKeys.Add(executionKey))
             {
                 return;
             }
+            if (!SaveAlert)
+            {
+                offers = [];
+                airlineLinks = [];
+                resultsFetchedAt = null;
+            }
 
             if (SaveAlert)
             {
-                searchIsPending = true;
                 await SaveAlertAsync(query);
                 await LoadAlertPolicyStateAsync(db);
                 RestoreCachedSearchResult(query);
@@ -828,22 +833,24 @@ else
             {
                 offers = completedResult.Offers;
                 airlineLinks = completedResult.AirlineLinks;
+                resultsFetchedAt = completedResult.CreatedAt;
+                if (offers.Count == 0) SetMessage(T("NoFaresFound"));
                 return;
             }
 
-            searchIsPending = true;
             var cachedResult = await GetCachedSearchResultAsync(searchResultKey, query);
             offers = cachedResult.Offers;
             airlineLinks = cachedResult.AirlineLinks;
+            resultsFetchedAt = cachedResult.CreatedAt;
 
             if (offers.Count == 0)
             {
-                SetMessage(T("NoLiveProvider"));
+                SetMessage(T("NoFaresFound"));
             }
         }
-        finally
+        catch (FlightSearchUnavailableException ex)
         {
-            searchIsPending = false;
+            SetMessage(T(ex.Reason == FlightSearchFailureReason.NotConfigured ? "ProviderNotConfigured" : "ProviderUnavailable"), isError: true);
         }
     }
 
@@ -889,6 +896,7 @@ else
         {
             offers = cachedResult.Offers;
             airlineLinks = cachedResult.AirlineLinks;
+            resultsFetchedAt = cachedResult.CreatedAt;
         }
     }
 
@@ -1087,11 +1095,11 @@ else
                 return;
             }
 
-            var policyMessage = await ValidateAlertPolicyAsync(db, userId, query.FlexibleDates);
-            if (!string.IsNullOrWhiteSpace(policyMessage))
+            var (policyError, policyLimit) = await AlertPolicy.ValidateAsync(db, userId, query.FlexibleDates);
+            if (policyError is not null)
             {
                 RecentAlertSaveKeys.TryRemove(alertSaveKey, out _);
-                SetMessage(policyMessage, isError: true);
+                SetMessage(string.Format(CultureInfo.CurrentCulture, T(policyError), policyLimit), isError: true);
                 return;
             }
 
@@ -1144,52 +1152,6 @@ else
         messageIsError = isError;
     }
 
-    private async Task<string?> ValidateAlertPolicyAsync(ApplicationDbContext db, string userId, bool flexibleDates)
-    {
-        var setting = await db.IntegrationSettings
-            .AsNoTracking()
-            .FirstOrDefaultAsync(item => item.Kind == IntegrationKind.AlertPolicy);
-        var policy = setting is null
-            ? new AlertPolicyOptions()
-            : System.Text.Json.JsonSerializer.Deserialize<AlertPolicyOptions>(
-                setting.SettingsJson,
-                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) ?? new();
-
-        if (policy.MaxAlertsPerUser <= 0 &&
-            policy.MaxFlexibleAlertsPerUser <= 0 &&
-            policy.MaxSpecificAlertsPerUser <= 0)
-        {
-            return null;
-        }
-
-        var activeAlerts = await db.PriceAlerts
-            .AsNoTracking()
-            .Where(alert => alert.UserId == userId && alert.IsActive)
-            .Select(alert => alert.FlexibleDates)
-            .ToListAsync();
-
-        if (policy.MaxAlertsPerUser > 0 && activeAlerts.Count >= policy.MaxAlertsPerUser)
-        {
-            return string.Format(CultureInfo.CurrentCulture, T("ActiveAlertLimitReached"), policy.MaxAlertsPerUser);
-        }
-
-        if (flexibleDates &&
-            policy.MaxFlexibleAlertsPerUser > 0 &&
-            activeAlerts.Count(alert => alert) >= policy.MaxFlexibleAlertsPerUser)
-        {
-            return string.Format(CultureInfo.CurrentCulture, T("ActiveFlexibleAlertLimitReached"), policy.MaxFlexibleAlertsPerUser);
-        }
-
-        if (!flexibleDates &&
-            policy.MaxSpecificAlertsPerUser > 0 &&
-            activeAlerts.Count(alert => !alert) >= policy.MaxSpecificAlertsPerUser)
-        {
-            return string.Format(CultureInfo.CurrentCulture, T("ActiveSpecificAlertLimitReached"), policy.MaxSpecificAlertsPerUser);
-        }
-
-        return null;
-    }
-
     private async Task LoadAlertPolicyStateAsync(ApplicationDbContext db)
     {
         var setting = await db.IntegrationSettings
@@ -1230,14 +1192,17 @@ else
         DateOnly? returnDate;
         int? flexibleYear = null;
         int? flexibleMonth = null;
-        DayOfWeek? flexibleDepartureDay = null;
         int? flexibleStayDays = null;
         if (IsFlexibleDates)
         {
-            if (!TryBuildFlexibleDateSeed(out departDate, out returnDate, out flexibleYear, out flexibleMonth, out flexibleDepartureDay, out flexibleStayDays, out validationMessage))
+            if (!TryBuildMonthDates(out departDate, out returnDate, out validationMessage))
             {
                 return false;
             }
+
+            flexibleYear = departDate.Year;
+            flexibleMonth = departDate.Month;
+            flexibleStayDays = IsOneWay ? null : StayDays;
         }
         else
         {
@@ -1261,8 +1226,18 @@ else
 
             if (returnDate is not null && returnDate.Value < departDate)
             {
-                departDate = returnDate.Value;
-                returnDate = null;
+                validationMessage = T("ReturnBeforeDeparture");
+                return false;
+            }
+            if (departDate < DateOnly.FromDateTime(DateTime.Today))
+            {
+                validationMessage = T("DepartDatePast");
+                return false;
+            }
+            if (!IsOneWay && returnDate is null)
+            {
+                validationMessage = T("ReturnDateInvalid");
+                return false;
             }
         }
 
@@ -1317,15 +1292,15 @@ else
             IsFlexibleDates,
             flexibleYear,
             flexibleMonth,
-            flexibleDepartureDay,
+            null,
             flexibleStayDays,
             Math.Clamp(Adults, 1, 9),
             Math.Clamp(Children, 0, 9),
             0,
             Cabin,
-            DirectOnly,
+            MaxStops == 0,
             MaxStops,
-            Math.Max(0, CheckedBags),
+            0,
             outboundTimeFromHour,
             outboundTimeToHour,
             returnTimeFromHour,
@@ -1338,14 +1313,14 @@ else
     {
         OriginType = query.OriginType.ToString();
         DestinationType = query.DestinationType.ToString();
-        Depart = query.DepartFrom.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-        ReturnDate = query.ReturnFrom?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "";
+        if (!query.FlexibleDates)
+        {
+            Depart = query.DepartFrom.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+            ReturnDate = query.ReturnFrom?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "";
+        }
+
         TripType = query.ReturnFrom is null ? "OneWay" : "Return";
         DateMode = query.FlexibleDates ? "Flexible" : "Specific";
-        FlexibleYear = query.FlexibleYear ?? FlexibleYear;
-        FlexibleMonth = query.FlexibleMonth ?? FlexibleMonth;
-        FlexibleDepartureDay = query.FlexibleDepartureDay?.ToString() ?? FlexibleDepartureDay;
-        FlexibleStayDays = query.FlexibleStayDays ?? FlexibleStayDays;
         OutboundTimeFrom = FormatTimeHour(query.OutboundTimeFromHour);
         OutboundTimeTo = FormatTimeHour(query.OutboundTimeToHour);
         ReturnTimeFrom = FormatTimeHour(query.ReturnTimeFromHour);
@@ -1375,12 +1350,12 @@ else
         TripType = IsOneWay ? "OneWay" : "Return";
         DateMode = IsFlexibleDates ? "Flexible" : "Specific";
         TargetFilterCount = Math.Clamp(TargetFilterCount, 1, 2);
-        NearbyAirports = NearbyAirports || OriginNearby || DestinationNearby;
-        var defaultFlexibleDate = DateTime.Today.AddDays(30);
-        FlexibleYear ??= defaultFlexibleDate.Year;
-        FlexibleMonth = FlexibleMonth is >= 1 and <= 12 ? FlexibleMonth : defaultFlexibleDate.Month;
-        FlexibleDepartureDay = ParseFlexibleDepartureDay().ToString();
-        FlexibleStayDays = Math.Clamp(FlexibleStayDays, 1, 365);
+        if (!TryParseMonth(Month, out var month) || !MonthOptions.Contains(month))
+        {
+            Month = MonthValue(MonthOptions[1]);
+        }
+
+        StayDays = StayDays <= 0 ? DefaultStayDays : Math.Min(StayDays, MaxStayDays);
     }
 
     private async Task AddPostedLocationsAsync(ApplicationDbContext db)
@@ -1485,36 +1460,6 @@ else
         return true;
     }
 
-    private FlightLocation? FindBestLocation(string value)
-    {
-        var query = CleanLocationValue(value);
-        if (string.IsNullOrWhiteSpace(query))
-        {
-            return null;
-        }
-
-        return locations
-            .OrderByDescending(location => location.Code.Equals(query, StringComparison.OrdinalIgnoreCase))
-            .ThenByDescending(location => location.Name.Equals(query, StringComparison.OrdinalIgnoreCase))
-            .ThenBy(location => location.Type)
-            .FirstOrDefault(location => MatchesLocation(location, query));
-    }
-
-    private static bool MatchesLocation(FlightLocation location, string value)
-    {
-        return location.Code.Contains(value, StringComparison.OrdinalIgnoreCase) ||
-            location.Name.Contains(value, StringComparison.OrdinalIgnoreCase) ||
-            (location.CountryName?.Contains(value, StringComparison.OrdinalIgnoreCase) ?? false) ||
-            location.Continent.Contains(value, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string CleanLocationValue(string value)
-    {
-        var trimmed = value.Trim();
-        var separator = trimmed.IndexOf(" - ", StringComparison.Ordinal);
-        return separator > 0 ? trimmed[..separator] : trimmed;
-    }
-
     private static bool TryParseDate(string value, out DateOnly date)
     {
         return DateOnly.TryParseExact(value.Trim(), "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out date) ||
@@ -1543,61 +1488,105 @@ else
         return FormatTimeHour(ParseTimeHour(value));
     }
 
-    private bool TryBuildFlexibleDateSeed(
-        out DateOnly departDate,
-        out DateOnly? returnDate,
-        out int? flexibleYear,
-        out int? flexibleMonth,
-        out DayOfWeek? flexibleDepartureDay,
-        out int? flexibleStayDays,
-        out string? validationMessage)
+    /// <summary>An alert or search for a whole month still needs one date; it is the first day that can be booked.</summary>
+    private bool TryBuildMonthDates(out DateOnly departDate, out DateOnly? returnDate, out string? validationMessage)
     {
-        departDate = default;
         returnDate = null;
-        flexibleYear = null;
-        flexibleMonth = null;
-        flexibleDepartureDay = null;
-        flexibleStayDays = null;
         validationMessage = null;
-
-        if (FlexibleYear is not { } year || year is < 1900 or > 2100 ||
-            FlexibleMonth is not { } month || month is < 1 or > 12)
+        if (!TryParseMonth(Month, out departDate))
         {
             validationMessage = T("FlexibleDateInvalid");
             return false;
         }
 
-        var departureDay = ParseFlexibleDepartureDay();
-        var stayDays = Math.Clamp(FlexibleStayDays, 1, 365);
-        var firstDay = new DateOnly(year, month, 1);
-        var daysInMonth = DateTime.DaysInMonth(year, month);
-        for (var day = 1; day <= daysInMonth; day++)
-        {
-            var candidate = firstDay.AddDays(day - 1);
-            if (candidate.DayOfWeek != departureDay)
-            {
-                continue;
-            }
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        departDate = departDate < today ? today : departDate;
+        returnDate = IsOneWay ? null : departDate.AddDays(StayDays);
+        return true;
+    }
 
-            departDate = candidate;
-            returnDate = IsOneWay ? null : candidate.AddDays(stayDays);
-            flexibleYear = year;
-            flexibleMonth = month;
-            flexibleDepartureDay = departureDay;
-            flexibleStayDays = IsOneWay ? null : stayDays;
-            return true;
+    private static bool TryParseMonth(string? value, out DateOnly month) =>
+        DateOnly.TryParseExact($"{value}-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out month);
+
+    private static string MonthValue(DateOnly month) => month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+    private static string MonthLabel(DateOnly month, string format = "MMMM yyyy") => month.ToString(format, CultureInfo.CurrentUICulture);
+
+    private static string LongDate(DateOnly date) => date.ToString("dddd d MMMM", CultureInfo.CurrentUICulture);
+
+    private static string FormatPrice(decimal price) => price.ToString("N0", CultureInfo.CurrentCulture);
+
+    private static decimal MedianPrice(FareCalendar fares)
+    {
+        var prices = fares.Fares.Select(fare => fare.Price).Order().ToList();
+        return prices[prices.Count / 2];
+    }
+
+    private static string StopsLabel(int stops) => stops switch
+    {
+        0 => T("Direct"),
+        1 => $"1 {T("Stop")}",
+        _ => $"{stops} {T("Stops")}"
+    };
+
+    private string MonthUrl(DateOnly month) => SearchUrl(new()
+    {
+        ["dateMode"] = "Flexible",
+        ["month"] = MonthValue(month)
+    });
+
+    private string DayUrl(CalendarFare fare) => SearchUrl(new()
+    {
+        ["dateMode"] = "Specific",
+        ["month"] = MonthValue(fare.DepartDate),
+        ["depart"] = fare.DepartDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+        ["returnDate"] = fare.ReturnDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+    });
+
+    private string SearchUrl(Dictionary<string, string?> dates)
+    {
+        foreach (var (key, value) in new (string, string?)[]
+        {
+            ("tripType", TripType), ("stayDays", StayDays.ToString(CultureInfo.InvariantCulture)),
+            ("origin", Origin), ("originType", OriginType), ("originCode", OriginCode),
+            ("destination", Destination), ("destinationType", DestinationType), ("destinationCode", DestinationCode),
+            ("adults", Adults.ToString(CultureInfo.InvariantCulture)), ("children", Children.ToString(CultureInfo.InvariantCulture)),
+            ("cabin", Cabin.ToString()), ("maxStops", MaxStops?.ToString(CultureInfo.InvariantCulture)),
+            ("outboundTimeFrom", OutboundTimeFrom), ("outboundTimeTo", OutboundTimeTo),
+            ("returnTimeFrom", ReturnTimeFrom), ("returnTimeTo", ReturnTimeTo),
+            ("currency", Currency), ("run", "true")
+        })
+        {
+            dates[key] = value;
         }
 
-        validationMessage = T("FlexibleDateInvalid");
-        return false;
+        return QueryHelpers.AddQueryString("/search", dates.Where(item => !string.IsNullOrWhiteSpace(item.Value))) + "#fare-results";
     }
 
-    private DayOfWeek ParseFlexibleDepartureDay()
-    {
-        return Enum.TryParse<DayOfWeek>(FlexibleDepartureDay, ignoreCase: true, out var day)
-            ? day
-            : DayOfWeek.Monday;
-    }
+    private RenderFragment TimeSelect(string name, string? value, string range, string bound) =>
+        @<select id="@name" name="@name" class="form-select time-select" data-custom-select data-time-range="@range" data-time-bound="@bound">
+            @foreach (var option in TimeOptions)
+            {
+                <option value="@option.Value" selected="@((value ?? "") == option.Value)">@option.Label</option>
+            }
+        </select>;
+
+    private RenderFragment AlertButton =>
+        @<button type="button"
+                 class="btn btn-dark price-alert-button"
+                 data-price-alert-open
+                 data-policy-max="@alertPolicy.MaxAlertsPerUser"
+                 data-policy-flexible="@alertPolicy.MaxFlexibleAlertsPerUser"
+                 data-policy-specific="@alertPolicy.MaxSpecificAlertsPerUser"
+                 data-active-total="@activeAlertCount"
+                 data-active-flexible="@activeFlexibleAlertCount"
+                 data-active-specific="@activeSpecificAlertCount"
+                 data-alert-kind="@(IsFlexibleDates ? "Flexible" : "Specific")"
+                 data-total-limit-message="@T("ActiveAlertLimitReached")"
+                 data-flexible-limit-message="@T("ActiveFlexibleAlertLimitReached")"
+                 data-specific-limit-message="@T("ActiveSpecificAlertLimitReached")">
+            <Icon Name="bell" /> @T("GetPriceAlerts")
+        </button>;
 
     private static string CurrencySymbol(string? code)
     {
@@ -1611,7 +1600,7 @@ else
 
     private static string FormatTime(DateTime? time)
     {
-        return time?.ToString("h:mm tt", CultureInfo.CurrentCulture) ?? "--:--";
+        return time?.ToString("t", CultureInfo.CurrentCulture) ?? "--:--";
     }
 
     private static string FormatDateAttribute(DateOnly? date)
@@ -1708,49 +1697,38 @@ else
         return mode?.Equals("Min", StringComparison.OrdinalIgnoreCase) == true ? "Min" : "Max";
     }
 
-    private static string AirlineLogoUrl(FlightOffer offer)
+    private static string? AirlineLogoUrl(FlightOffer offer)
     {
         if (!string.IsNullOrWhiteSpace(offer.AirlineLogoUrl))
         {
             return offer.AirlineLogoUrl;
         }
 
-        return AirlineLogoUrl(offer.Airline);
+        return AirlineLogoCode(offer.Airline) is { } code ? $"https://images.kiwi.com/airlines/64/{code}.png" : null;
     }
 
-    private static string AirlineLogoUrl(string airline)
+    /// <summary>Returns null for an unknown airline: its initials are better than another airline's logo.</summary>
+    private static string? AirlineLogoCode(string airline) => airline.Trim().ToLowerInvariant() switch
     {
-        var code = AirlineLogoCode(airline);
-        return $"https://images.kiwi.com/airlines/64/{Uri.EscapeDataString(code)}.png";
-    }
-
-    private static string AirlineLogoCode(string airline)
-    {
-        var trimmed = airline.Trim();
-        if (trimmed.Length is 2 or 3 && trimmed.All(char.IsLetterOrDigit))
-        {
-            return trimmed.ToUpperInvariant();
-        }
-
-        return trimmed.ToLowerInvariant() switch
-        {
-            "american airlines" => "AA",
-            "delta air lines" => "DL",
-            "united airlines" => "UA",
-            "british airways" => "BA",
-            "lufthansa" => "LH",
-            "air france" => "AF",
-            "klm" => "KL",
-            "iberia" => "IB",
-            "royal air maroc" => "AT",
-            "emirates" => "EK",
-            "qatar airways" => "QR",
-            "turkish airlines" => "TK",
-            "easyjet" => "U2",
-            "ryanair" => "FR",
-            _ => new string(trimmed.Where(char.IsLetterOrDigit).Take(2).Select(char.ToUpperInvariant).ToArray()).PadRight(2, 'X')
-        };
-    }
+        "american airlines" => "AA",
+        "delta air lines" => "DL",
+        "united airlines" => "UA",
+        "british airways" => "BA",
+        "lufthansa" => "LH",
+        "air france" => "AF",
+        "klm" => "KL",
+        "iberia" => "IB",
+        "royal air maroc" => "AT",
+        "emirates" => "EK",
+        "qatar airways" => "QR",
+        "turkish airlines" => "TK",
+        "easyjet" => "U2",
+        "ryanair" => "FR",
+        "transavia" => "HV",
+        "vueling" => "VY",
+        "air arabia" => "G9",
+        _ => null
+    };
 
     private static string AirlineInitials(string airline)
     {

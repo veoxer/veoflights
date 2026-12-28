@@ -3,6 +3,7 @@
 @using FlightScanner.Features.Localization
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject ITravelpayoutsDiscoveryService TravelpayoutsDiscovery
+@inject IFlightSearchService FlightSearch
 
 <PageTitle>@UiText.T("FlightIntegrations")</PageTitle>
 
@@ -11,6 +12,22 @@
 @if (saved)
 {
     <div class="alert alert-success">@UiText.T("FlightProviderSaved")</div>
+}
+
+@if (quota.Count > 0)
+{
+    <section class="tool-surface mb-4">
+        <h2>@UiText.T("SearchesLeft")</h2>
+        <div class="quota-list">
+            @foreach (var key in quota)
+            {
+                <div>
+                    <strong>@(key.SearchesLeft?.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "–")</strong>
+                    <span>@key.MaskedKey · @(key.Error is null ? string.Format(UiText.T("QuotaUsed"), key.UsedThisMonth ?? 0) : UiText.T("QuotaUnavailable"))</span>
+                </div>
+            }
+        </div>
+    </section>
 }
 
 <section class="tool-surface">
@@ -48,8 +65,8 @@
 </section>
 
 <section class="tool-surface mt-4">
-    <h2>Travelpayouts Data API pilot</h2>
-    <p class="settings-note">Test cached, indicative fares here. This does not change flight searches or alerts. Prices must be checked live before booking.</p>
+    <h2>Travelpayouts</h2>
+    <p class="settings-note">A free backup for month searches between two airports in economy class, used when SerpApi has no answer. Its fares are ones other travellers saw recently, so the app marks them as indicative.</p>
 
     @if (TravelpayoutsSaved)
     {
@@ -143,6 +160,7 @@
     private IntegrationForm Input { get; set; } = new();
     private bool saved;
     private bool hasTravelpayoutsToken;
+    private IReadOnlyList<SerpApiQuota> quota = [];
     private TravelpayoutsDiscoveryResult? travelpayoutsResult;
 
     [Parameter, SupplyParameterFromQuery(Name = "saved")]
@@ -172,6 +190,7 @@
     protected override async Task OnInitializedAsync()
     {
         saved = Saved;
+        quota = await FlightSearch.GetQuotaAsync();
         await using var db = await DbFactory.CreateDbContextAsync();
         var setting = await db.IntegrationSettings.AsNoTracking()
             .FirstOrDefaultAsync(item => item.Kind == IntegrationKind.FlightProvider);

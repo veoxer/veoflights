@@ -212,3 +212,25 @@ public sealed record AirlineSearchLink(
     string Region,
     string SearchUrl,
     string Notes);
+
+/// <summary>The cheapest fare for one departure day of a month search.</summary>
+public sealed record CalendarFare(
+    DateOnly DepartDate,
+    DateOnly? ReturnDate,
+    decimal Price,
+    string Currency,
+    bool IsLow);
+
+/// <param name="Indicative">True when the fares are recently observed prices rather than live calendar prices.</param>
+public sealed record FareCalendar(
+    int Year,
+    int Month,
+    IReadOnlyList<CalendarFare> Fares,
+    string Source,
+    bool Indicative,
+    DateTimeOffset FetchedAt)
+{
+    public CalendarFare? Cheapest => Fares.MinBy(fare => fare.Price);
+}
+
+public sealed record SerpApiQuota(string MaskedKey, int? SearchesLeft, int? UsedThisMonth, string? Error);

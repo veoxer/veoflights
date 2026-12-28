@@ -1,0 +1,77 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+// Written by the Flutter tool from the version in pubspec.yaml.
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+
+// Upload key for Google Play, see android/key.properties.example. Without it the debug key is used.
+def keystoreProperties = new Properties()
+def keystoreFile = rootProject.file("key.properties")
+if (keystoreFile.exists()) {
+    keystoreFile.withInputStream { keystoreProperties.load(it) }
+}
+
+// Values given to Flutter with --dart-define-from-file, so Firebase is configured in one place.
+def dartDefines = (project.findProperty("dart-defines") ?: "").split(",").findAll { it }.collectEntries {
+    def pair = new String(it.decodeBase64(), "UTF-8").split("=", 2)
+    [(pair[0]): pair.length > 1 ? pair[1] : ""]
+}
+
+android {
+    namespace = "com.veoxer.flightscanner"
+    compileSdk = 36
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    defaultConfig {
+        applicationId = "com.veoxer.flightscanner"
+        minSdk = Math.max(23, flutter.minSdkVersion)
+        targetSdk = 36
+        versionCode = (localProperties.getProperty("flutter.versionCode") ?: "1").toInteger()
+        versionName = localProperties.getProperty("flutter.versionName") ?: "1.0"
+
+        // Firebase reads these when a notification starts the app in the background.
+        if (dartDefines["FIREBASE_ANDROID_APP_ID"]) {
+            resValue "string", "google_app_id", dartDefines["FIREBASE_ANDROID_APP_ID"]
+            resValue "string", "google_api_key", dartDefines["FIREBASE_ANDROID_API_KEY"]
+            resValue "string", "gcm_defaultSenderId", dartDefines["FIREBASE_SENDER_ID"]
+            resValue "string", "project_id", dartDefines["FIREBASE_PROJECT_ID"]
+        }
+    }
+
+    signingConfigs {
+        if (keystoreFile.exists()) {
+            upload {
+                storeFile = rootProject.file(keystoreProperties["storeFile"])
+                storePassword = keystoreProperties["storePassword"]
+                keyAlias = keystoreProperties["keyAlias"]
+                keyPassword = keystoreProperties["keyPassword"]
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = keystoreFile.exists() ? signingConfigs.upload : signingConfigs.debug
+        }
+    }
+}
+
+flutter {
+    source = "../.."
+}

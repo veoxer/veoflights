@@ -31,6 +31,7 @@ public interface ITravelpayoutsDiscoveryService
         int month,
         int? stayDays,
         DayOfWeek? departureDay,
+        string currency = "EUR",
         CancellationToken cancellationToken = default);
 }
 
@@ -48,6 +49,7 @@ public sealed class TravelpayoutsDiscoveryService(
         int month,
         int? stayDays,
         DayOfWeek? departureDay,
+        string currency = "EUR",
         CancellationToken cancellationToken = default)
     {
         origin = origin.Trim().ToUpperInvariant();
@@ -82,7 +84,7 @@ public sealed class TravelpayoutsDiscoveryService(
             ["destination"] = destination,
             ["departure_at"] = firstDay.ToString("yyyy-MM", CultureInfo.InvariantCulture),
             ["group_by"] = "departure_at",
-            ["currency"] = "eur",
+            ["currency"] = currency.ToLowerInvariant(),
             ["direct"] = "false"
         };
         if (stayDays is { } duration)
@@ -149,7 +151,7 @@ public sealed class TravelpayoutsDiscoveryService(
                     departure,
                     returnDate,
                     price,
-                    ReadString(fare, "currency")?.ToUpperInvariant() ?? "EUR",
+                    ReadString(fare, "currency")?.ToUpperInvariant() ?? currency.ToUpperInvariant(),
                     ReadString(fare, "origin_airport") ?? origin,
                     ReadString(fare, "destination_airport") ?? destination,
                     ReadString(fare, "airline") ?? "—",

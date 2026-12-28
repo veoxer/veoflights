@@ -1,4 +1,4 @@
-﻿@page "/Account/Login"
+@page "/Account/Login"
 
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Authentication
@@ -14,15 +14,12 @@
 
 <PageTitle>@UiText.T("Login")</PageTitle>
 
-<h1>@UiText.T("Login")</h1>
-<div class="row">
-    <div class="col-lg-6">
+<div class="auth-card">
+    <h1>@UiText.T("Login")</h1>
         <section>
             <StatusMessage Message="@errorMessage" />
             <EditForm EditContext="editContext" method="post" OnSubmit="LoginUser" FormName="login">
                 <DataAnnotationsValidator />
-                <h2>@UiText.T("UseLocalAccount")</h2>
-                <hr />
                 <ValidationSummary class="text-danger" role="alert" />
                 <div class="form-floating mb-3">
                     <InputText @bind-Value="Input.Email" id="Input.Email" class="form-control" autocomplete="username webauthn" aria-required="true" placeholder="name@example.com" />
@@ -43,33 +40,14 @@
                 <div>
                     <button type="submit" class="w-100 btn btn-lg btn-primary">@UiText.T("Login")</button>
                 </div>
-                <hr />
-                <div class="d-flex flex-column">
-                    <span class="text-secondary mx-auto mt-2">@UiText.T("Or")</span>
-                    <PasskeySubmit Operation="PasskeyOperation.Request" Name="Input.Passkey" EmailName="Input.Email" class="btn btn-link mx-auto">@UiText.T("LoginWithPasskey")</PasskeySubmit>
-                </div>
-                <hr />
-                <div>
-                    <p>
-                        <a href="Account/ForgotPassword">@UiText.T("ForgotPassword")</a>
-                    </p>
-                    <p>
-                        <a href="@(NavigationManager.GetUriWithQueryParameters("Account/Register", new Dictionary<string, object?> { ["ReturnUrl"] = ReturnUrl }))">@UiText.T("RegisterNewUser")</a>
-                    </p>
-                    <p>
-                        <a href="Account/ResendEmailConfirmation">@UiText.T("ResendEmailConfirmation")</a>
-                    </p>
+                <PasskeySubmit Operation="PasskeyOperation.Request" Name="Input.Passkey" EmailName="Input.Email" class="btn btn-lg btn-outline-secondary w-100 mt-2">@UiText.T("LoginWithPasskey")</PasskeySubmit>
+                <div class="auth-links">
+                    <a href="Account/ForgotPassword">@UiText.T("ForgotPassword")</a>
+                    <a href="@(NavigationManager.GetUriWithQueryParameters("Account/Register", new Dictionary<string, object?> { ["ReturnUrl"] = ReturnUrl }))">@UiText.T("RegisterNewUser")</a>
+                    <a href="Account/ResendEmailConfirmation">@UiText.T("ResendEmailConfirmation")</a>
                 </div>
             </EditForm>
         </section>
-    </div>
-    <div class="col-lg-4 col-lg-offset-2">
-        <section>
-            <h3>@UiText.T("UseAnotherLogin")</h3>
-            <hr />
-            @* <ExternalLoginPicker /> *@
-        </section>
-    </div>
 </div>
 
 @code {
@@ -120,9 +98,7 @@
                 return;
             }
 
-            // This doesn't count login failures towards account lockout
-            // To enable password failures to trigger account lockout, set lockoutOnFailure: true
-            result = await SignInManager.PasswordSignInAsync(Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: false);
+            result = await SignInManager.PasswordSignInAsync(Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: true);
         }
 
         if (result.Succeeded)

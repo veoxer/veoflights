@@ -13,14 +13,9 @@
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["FlightScanner.styles.css"]" />
     <ImportMap />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="icon" type="image/png" href="favicon.png" />
-    <link rel="apple-touch-icon" href="icons/icon-192.png" />
-    <link rel="manifest" href="manifest.webmanifest" />
-    <meta name="theme-color" content="#0f766e" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Flight Scanner" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="theme-color" content="#16181d" />
     <HeadOutlet @rendermode="PageRenderMode" />
 </head>
 
@@ -28,20 +23,12 @@
     <Routes @rendermode="PageRenderMode" />
     <div id="app-navigation-loading" class="app-navigation-loading" data-app-navigation-loading data-permanent
          role="status" aria-label="@UiText.T("LoadingPage")" aria-live="polite" hidden>
-        <div class="sk-chase app-navigation-spinner" aria-hidden="true">
-            <div class="sk-chase-dot"></div>
-            <div class="sk-chase-dot"></div>
-            <div class="sk-chase-dot"></div>
-            <div class="sk-chase-dot"></div>
-            <div class="sk-chase-dot"></div>
-            <div class="sk-chase-dot"></div>
-        </div>
+        <span class="spinner" aria-hidden="true"></span>
     </div>
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["js/app-navigation.js"]"></script>
     <script src="@Assets["js/search-form.js"]"></script>
-    <script src="@Assets["js/flight-notifications.js"]"></script>
     <script src="@Assets["js/alerts.js"]"></script>
     <script src="@Assets["Components/Account/Shared/PasskeySubmit.razor.js"]" type="module"></script>
 </body>
@@ -53,6 +40,5 @@
     private HttpContext HttpContext { get; set; } = default!;
 
     private IComponentRenderMode? PageRenderMode =>
-        // HttpContext.AcceptsInteractiveRouting() ? InteractiveAuto : null;
         HttpContext.AcceptsInteractiveRouting() ? InteractiveServer : null;
 }

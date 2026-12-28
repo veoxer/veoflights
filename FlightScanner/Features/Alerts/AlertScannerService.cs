@@ -84,72 +84,30 @@ public sealed class AlertScannerService(
 
             foreach (var alert in alerts)
             {
-                var query = new FlightSearchQuery(
-                    alert.OriginType,
-                    alert.Origin,
-                    alert.DestinationType,
-                    alert.Destination,
-                    alert.DepartFrom,
-                    alert.DepartTo,
-                    alert.ReturnFrom,
-                    alert.ReturnTo,
-                    alert.FlexibleDates,
-                    alert.FlexibleYear,
-                    alert.FlexibleMonth,
-                    alert.FlexibleDepartureDay,
-                    alert.FlexibleStayDays,
-                    alert.Adults,
-                    alert.Children,
-                    alert.Infants,
-                    alert.Cabin,
-                    alert.DirectOnly,
-                    alert.MaxStops,
-                    alert.CheckedBags,
-                    alert.OutboundTimeFromHour,
-                    alert.OutboundTimeToHour,
-                    alert.ReturnTimeFromHour,
-                    alert.ReturnTimeToHour,
-                    alert.Currency);
-
-                var offers = await search.SearchAsync(query, cancellationToken);
-                var pricedOffers = offers.Where(offer => !offer.ResultKind.Equals("Return", StringComparison.OrdinalIgnoreCase));
-                var best = pricedOffers
-                    .OrderBy(offer => offer.Price)
-                    .FirstOrDefault();
-                alert.LastCheckedAt = DateTimeOffset.UtcNow;
-
-                if (best is null)
+                if (HasExpired(alert))
                 {
+                    // Past dates can never match, and checking them would keep using up searches.
+                    alert.IsActive = false;
+                    await db.SaveChangesAsync(cancellationToken);
                     continue;
                 }
 
-                alert.LastObservedPrice = best.Price;
-                var maxTarget = alert.MaxTargetPrice ?? (!alert.TargetMode.Equals("Min", StringComparison.OrdinalIgnoreCase) && alert.TargetPrice > 0 ? alert.TargetPrice : null);
-                var minTarget = alert.MinTargetPrice ?? (alert.TargetMode.Equals("Min", StringComparison.OrdinalIgnoreCase) && alert.TargetPrice > 0 ? alert.TargetPrice : null);
-                var triggered = (maxTarget is not null && best.Price <= maxTarget.Value) ||
-                    (minTarget is not null && best.Price >= minTarget.Value);
-                db.FlightScanResults.Add(new FlightScanResult
+                try
                 {
-                    PriceAlertId = alert.Id,
-                    Provider = best.Provider,
-                    Airline = best.Airline,
-                    FlightNumber = best.FlightNumber,
-                    Price = best.Price,
-                    Currency = best.Currency,
-                    Stops = best.Stops,
-                    BookingUrl = best.BookingUrl,
-                    TriggeredAlert = triggered
-                });
-
-                //if (triggered && (alert.LastMatchedAt is null || alert.LastMatchedAt < DateTimeOffset.UtcNow.AddHours(-12)))
-                if (triggered)
-                {
-                    alert.LastMatchedAt = DateTimeOffset.UtcNow;
-                    await dispatcher.DispatchPriceMatchAsync(alert, best, cancellationToken);
+                    await ScanAlertAsync(alert, db, search, dispatcher, cancellationToken);
                 }
-            }
+                catch (FlightSearchUnavailableException ex)
+                {
+                    logger.LogWarning(ex, "Skipping price alert {AlertId} because flight search is unavailable.", alert.Id);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    logger.LogError(ex, "Price alert {AlertId} could not be scanned.", alert.Id);
+                }
 
-            await db.SaveChangesAsync(cancellationToken);
+                // Saved per alert so one failure cannot discard the results of the others.
+                await db.SaveChangesAsync(cancellationToken);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -158,5 +116,71 @@ public sealed class AlertScannerService(
         {
             logger.LogError(ex, "Alert scan failed.");
         }
+    }
+
+    private static async Task ScanAlertAsync(
+        PriceAlert alert,
+        ApplicationDbContext db,
+        IFlightSearchService search,
+        INotificationDispatcher dispatcher,
+        CancellationToken cancellationToken)
+    {
+        var query = alert.ToSearchQuery();
+        if (alert.FlexibleDates)
+        {
+            var cheapest = (await search.GetMonthCalendarAsync(query, cancellationToken)).Cheapest;
+            alert.LastCheckedAt = DateTimeOffset.UtcNow;
+            if (cheapest is null || !cheapest.Currency.Equals(alert.Currency, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            alert.LastObservedPrice = cheapest.Price;
+            if (!alert.Matches(cheapest.Price))
+            {
+                return;
+            }
+
+            // Calendar prices are estimates, so confirm the day with a live search before notifying anyone.
+            query = FlightSearchService.ForCalendarDay(query, cheapest);
+        }
+
+        var best = (await search.SearchAsync(query, cancellationToken))
+            .Where(offer => !offer.ResultKind.Equals("Return", StringComparison.OrdinalIgnoreCase))
+            .MinBy(offer => offer.Price);
+        alert.LastCheckedAt = DateTimeOffset.UtcNow;
+        if (best is null)
+        {
+            return;
+        }
+
+        alert.LastObservedPrice = best.Price;
+        var triggered = alert.Matches(best.Price);
+        db.FlightScanResults.Add(new FlightScanResult
+        {
+            PriceAlertId = alert.Id,
+            Provider = best.Provider,
+            Airline = best.Airline,
+            FlightNumber = best.FlightNumber,
+            Price = best.Price,
+            Currency = best.Currency,
+            Stops = best.Stops,
+            BookingUrl = best.BookingUrl,
+            TriggeredAlert = triggered
+        });
+
+        if (triggered)
+        {
+            alert.LastMatchedAt = DateTimeOffset.UtcNow;
+            await dispatcher.DispatchPriceMatchAsync(alert, best, cancellationToken);
+        }
+    }
+
+    private static bool HasExpired(PriceAlert alert)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return alert is { FlexibleDates: true, FlexibleYear: { } year, FlexibleMonth: { } month }
+            ? new DateOnly(year, month, 1).AddMonths(1) <= today
+            : alert.DepartTo < today;
     }
 }

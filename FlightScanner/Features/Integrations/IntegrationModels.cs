@@ -7,9 +7,10 @@ public enum IntegrationKind
     FlightProvider = 0,
     Email = 1,
     WhatsApp = 2,
-    WebPush = 3,
+    // 3 was browser (VAPID) push, removed together with the PWA. Do not reuse the number.
     AlertPolicy = 4,
-    Travelpayouts = 5
+    Travelpayouts = 5,
+    Firebase = 6
 }
 
 public sealed class IntegrationSetting
@@ -21,14 +22,16 @@ public sealed class IntegrationSetting
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed class PushSubscriptionRecord
+/// <summary>A phone that receives push notifications for one signed-in user.</summary>
+public sealed class MobileDevice
 {
     public int Id { get; set; }
+    [MaxLength(450)]
     public string UserId { get; set; } = "";
-    [MaxLength(2048)]
-    public string Endpoint { get; set; } = "";
-    public string P256dh { get; set; } = "";
-    public string Auth { get; set; } = "";
+    [MaxLength(512)]
+    public string Token { get; set; } = "";
+    [MaxLength(16)]
+    public string Platform { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset LastSeenAt { get; set; } = DateTimeOffset.UtcNow;
 }
@@ -71,11 +74,10 @@ public sealed class WhatsAppOptions
     public string To { get; set; } = "";
 }
 
-public sealed class WebPushOptions
+public sealed class FirebaseOptions
 {
-    public string PublicKey { get; set; } = "";
-    public string PrivateKey { get; set; } = "";
-    public string Subject { get; set; } = "mailto:admin@example.com";
+    /// <summary>The service account key downloaded from the Firebase console, as JSON.</summary>
+    public string ServiceAccountJson { get; set; } = "";
 }
 
 public sealed class AlertPolicyOptions

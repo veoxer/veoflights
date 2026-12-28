@@ -1,8 +1,8 @@
 # Flight Scanner
 
-Self-hosted ASP.NET Core/Blazor PWA for searching flight fares with SerpApi Google Flights and creating price alerts by email, WhatsApp, and browser push notifications.
+Self-hosted ASP.NET Core/Blazor website, with an Android and iOS app, for searching flight fares with SerpApi Google Flights and creating price alerts by email, WhatsApp, and mobile notifications.
 
-The app is built to be safe for a public GitHub repository. Database URLs, API keys, SMTP credentials, WhatsApp settings, VAPID keys, and other secrets should come from environment variables or from the admin UI.
+The app is built to be safe for a public GitHub repository. Database URLs, API keys, SMTP credentials, WhatsApp settings, Firebase keys, and other secrets should come from environment variables or from the admin UI.
 
 ## What The App Includes
 
@@ -10,20 +10,21 @@ The app is built to be safe for a public GitHub repository. Database URLs, API k
 - ASP.NET Core Identity users, roles, passkeys, lockout, forgot-password, email confirmation, and admin user management.
 - Search by airport, city, country, or continent.
 - One-way and round-trip searches.
-- Specific dates and flexible dates.
-- Filters for travelers, cabin, bags, direct flights, stops, outbound time, return time, and currency.
+- Exact dates, or a whole month: choose the month and see the lowest fare of every day.
+- Filters for travelers, cabin, stops, outbound time, return time, and currency.
 - SerpApi Google Flights support with multiple API keys and key rotation.
 - Dummy flight data mode for testing without burning SerpApi quota.
 - Price alerts with min fare and/or max fare filters.
 - Background alert scanner with configurable scan interval.
-- Admin-managed SMTP, WhatsApp, Web Push/VAPID, SerpApi, and alert limits.
-- PWA manifest, service worker, installable icons, and screenshots.
+- Admin-managed SMTP, WhatsApp, Firebase, SerpApi, Travelpayouts, and alert limits.
+- Android and iOS app in `mobile/`, with push notifications through Firebase. See `mobile/README.md`.
 - PostgreSQL storage.
 - Optional script to translate location names to French and Arabic.
 
 ## Project Paths
 
-- App: `FlightScanner/`
+- Website and API: `FlightScanner/`
+- Android and iOS app: `mobile/`
 - Docker Compose stack: `FlightScanner/docker-compose.yml`
 - Example env file: `FlightScanner/.env.example`
 - nginx example: `FlightScanner/deploy/nginx.flight.veoxer.com.conf`
@@ -41,7 +42,7 @@ Optional:
 - nginx and TLS for public access through a domain such as `flight.veoxer.com`.
 - SMTP account for email alerts, forgot password, and email confirmation.
 - An OpenWA instance and a connected WhatsApp session.
-- VAPID keys for browser push notifications.
+- A Firebase project for notifications in the mobile app.
 - Docker/Portainer for container deployment.
 
 ## PostgreSQL Setup
@@ -199,13 +200,13 @@ WHATSAPP_TO=
 
 Set the base URL to an address reachable from the Flight Scanner container. Configure the same values under **Admin > Reminders**, then enable WhatsApp there. The session ID is the UUID returned by OpenWA's `GET /api/sessions`; the API key needs permission to send messages. Users can set their phone number in their account profile. For each alert, the app checks the international phone number with `GET /api/sessions/{sessionId}/contacts/check/{number}` and sends to the returned `whatsappId` with `POST /api/sessions/{sessionId}/messages/send-text`. The optional `WHATSAPP_TO` is a fallback recipient.
 
-Browser push defaults:
+Mobile notifications (or paste the key in `Admin > Reminders`):
 
 ```env
-VAPID_PUBLIC_KEY=
-VAPID_PRIVATE_KEY=
-VAPID_SUBJECT=mailto:noreply@example.com
+FIREBASE_SERVICE_ACCOUNT_PATH=/run/secrets/firebase-service-account.json
 ```
+
+This is the path of the Firebase service account key inside the container, so the file must be mounted there.
 
 Location import:
 
@@ -295,7 +296,7 @@ https://flight.veoxer.com
 Important admin pages:
 
 - `Admin > Flight API`: enable SerpApi, add one or more API keys, configure alert scan interval.
-- `Admin > Reminders`: enable email, WhatsApp, and/or browser push alert channels.
+- `Admin > Reminders`: enable email, WhatsApp, and/or mobile notification alert channels.
 - `Admin > Management`: configure SMTP for account emails and configure max alert limits.
 - `Admin > Users`: manage users.
 
@@ -308,6 +309,8 @@ The default alert scan interval is 3 hours unless changed in the admin UI.
 - The app should not expand a city or country into many airport-to-airport searches.
 - Round-trip search prices returned by the first SerpApi call are treated as the full round-trip price.
 - Return flight details are loaded only when a user opens the selected departure flight details.
+- A month search makes one request to the Google Flights Calendar engine and returns the lowest fare of each day. It is cached for one hour. Opening a day makes one normal search.
+- A month alert makes one calendar request per scan. It makes a second request, for the cheapest day, only to confirm a matching fare.
 - Alerts compare against the fare returned by the search result.
 
 Use dummy mode while testing UI and alerts:
@@ -322,43 +325,26 @@ Turn dummy mode off when you want real SerpApi calls:
 FLIGHTSCANNER_USE_DUMMY_FLIGHT_DATA=false
 ```
 
-## Travelpayouts Data API Pilot
+## Travelpayouts Backup
 
-The admin-only pilot tests cached Aviasales fare observations without changing the existing SerpApi search or alert scanner.
+Travelpayouts is an optional free backup for month searches. It is used when SerpApi has no answer, between two airports and in economy class only. Its fares were seen recently by other travellers, so the app marks them as indicative and a day must be opened to get the current price.
 
 1. In Travelpayouts, find the API token under **Profile > API token**. Do not add it to source files or a URL.
-2. In Flight Scanner, sign in as an admin and open **Admin > Flight API** (`/admin/integrations`). Save the token in the **Travelpayouts Data API pilot** section. The saved token is not shown again; leaving the field blank keeps it.
-3. Test a route using three-letter airport or city IATA codes, a departure month, and optionally a stay length and departure weekday. A blank stay length tests one-way fares. The test requests prices in EUR.
-4. Compare any observed dates with an exact-date SerpApi search before relying on them. An empty result means there was no matching cached observation, not that no flights exist.
+2. In Flight Scanner, sign in as an admin, open **Admin > Flight API** (`/admin/integrations`), and save the token in the **Travelpayouts** section. The saved token is not shown again; leaving the field blank keeps it.
+3. The same page has a form to test a route.
 
-The token is stored in the app's existing integration settings database, like other provider credentials. The pilot does not send notifications or make Duffel searches. To remove the token, select **Remove saved token** and save.
+To remove the token, select **Remove saved token** and save.
 
-## Browser Push Notifications
+## Mobile Notifications
 
-Push notifications need VAPID keys and HTTPS.
+Alerts reach the Android and iOS app through Firebase Cloud Messaging.
 
-Generate VAPID keys:
+1. In the Firebase console, open **Project settings > Service accounts** and generate a new private key.
+2. In Flight Scanner, open **Admin > Reminders**, paste the whole JSON file in **Firebase service account**, turn on mobile notifications, and save.
+3. Sign in to the mobile app and allow notifications.
+4. Select **Send a test to my devices** on the same page.
 
-```bash
-npm install -g web-push
-web-push generate-vapid-keys
-```
-
-Put the public and private keys in `Admin > Reminders`, or provide them through environment variables:
-
-```env
-VAPID_PUBLIC_KEY=your_public_key
-VAPID_PRIVATE_KEY=your_private_key
-VAPID_SUBJECT=mailto:noreply@your-domain.com
-```
-
-Browser push works on `localhost` for development, but mobile devices normally require HTTPS.
-
-On Samsung/Android, install behavior depends on the browser:
-
-- Chrome may show `Add to Home screen` if install criteria are not fully satisfied.
-- Samsung Internet can install PWAs, but it can hang if the browser has stale site data.
-- Clear site data, reopen the HTTPS domain, then try install again.
+The private key can send notifications to every user of the app. Keep it out of the repository.
 
 ## Gmail SMTP
 
@@ -413,18 +399,6 @@ Then open the URL printed by `dotnet run`, usually:
 ```text
 https://localhost:7272
 ```
-
-## PWA Checklist
-
-For best install behavior:
-
-- Serve the app over HTTPS.
-- Make sure the browser can fetch `/manifest.webmanifest`.
-- Make sure the service worker loads.
-- Make sure icons and screenshots are reachable.
-- Use VAPID keys if you want mobile push notifications.
-
-Maskable icons are used by Android and some PWA launchers so the installed app icon can be cropped into platform-specific shapes without looking broken.
 
 ## Location Translations
 
@@ -494,7 +468,7 @@ Before pushing to a public repository:
 - Do not commit SerpApi keys.
 - Do not commit SMTP passwords.
 - Do not commit WhatsApp API secrets.
-- Do not commit VAPID private keys.
+- Do not commit the Firebase service account key, Apple `.p8` keys, or Android keystores.
 - Keep `.vs/` ignored.
 - Keep `*.csproj.user` ignored.
 
@@ -536,9 +510,14 @@ Check:
 - At least one API key is configured.
 - SerpApi quota is not exhausted.
 
-### Push Notifications Say VAPID Is Missing
+### Mobile Notifications Do Not Arrive
 
-Add VAPID keys in `Admin > Reminders`, then reload the alerts page and activate notifications again.
+Check:
+
+- Mobile notifications are turned on in `Admin > Reminders`.
+- The app shows that notifications are on, under Settings.
+- The app and the service account key belong to the same Firebase project.
+- For iOS, an APNs key is uploaded in **Firebase > Project settings > Cloud Messaging**.
 
 ### Forgot Password Or Confirmation Email Does Not Arrive
 

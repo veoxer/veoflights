@@ -1,0 +1,69 @@
+name: iOS TestFlight
+
+# Needs the secrets listed in mobile/README.md.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: mobile
+
+jobs:
+  upload:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      KEY_PATH: ${{ github.workspace }}/../AuthKey.p8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.10
+          cache: true
+      - name: Write settings and Apple key
+        env:
+          CONFIG_JSON: ${{ secrets.MOBILE_CONFIG_JSON }}
+          KEY_P8: ${{ secrets.APP_STORE_KEY_P8 }}
+        run: |
+          if [ -z "$CONFIG_JSON" ] || [ -z "$KEY_P8" ]; then echo "::error::Add the secrets listed in mobile/README.md first."; exit 1; fi
+          printf '%s' "$CONFIG_JSON" > config.json
+          printf '%s' "$KEY_P8" > "$KEY_PATH"
+      - run: flutter pub get
+      - run: flutter test
+      - name: Prepare the Xcode project
+        run: flutter build ios --release --config-only --no-codesign --build-number=${{ github.run_number }} --dart-define-from-file=config.json
+      - name: Archive
+        run: |
+          xcodebuild archive \
+            -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Runner.xcarchive \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID '${{ secrets.APP_STORE_KEY_ID }}' \
+            -authenticationKeyIssuerID '${{ secrets.APP_STORE_ISSUER_ID }}' \
+            CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM='${{ secrets.APPLE_TEAM_ID }}'
+      - name: Sign and upload
+        run: |
+          cat > build/ExportOptions.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${{ secrets.APPLE_TEAM_ID }}</string>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath build/Runner.xcarchive \
+            -exportOptionsPlist build/ExportOptions.plist -exportPath build/export \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID '${{ secrets.APP_STORE_KEY_ID }}' \
+            -authenticationKeyIssuerID '${{ secrets.APP_STORE_ISSUER_ID }}'
+      - name: Remove the Apple key
+        if: always()
+        run: rm -f "$KEY_PATH"

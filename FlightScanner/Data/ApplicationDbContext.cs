@@ -15,7 +15,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<FlightScanResult> FlightScanResults => Set<FlightScanResult>();
     public DbSet<IntegrationSetting> IntegrationSettings => Set<IntegrationSetting>();
     public DbSet<NotificationAttempt> NotificationAttempts => Set<NotificationAttempt>();
-    public DbSet<PushSubscriptionRecord> PushSubscriptions => Set<PushSubscriptionRecord>();
+    public DbSet<MobileDevice> MobileDevices => Set<MobileDevice>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -56,6 +56,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             .Property(alert => alert.MinTargetPrice)
             .HasPrecision(10, 2);
 
+        builder.Entity<PriceAlert>().Ignore(alert => alert.EffectiveMaxTarget);
+        builder.Entity<PriceAlert>().Ignore(alert => alert.EffectiveMinTarget);
+
         builder.Entity<FlightScanResult>()
             .HasOne(result => result.PriceAlert)
             .WithMany(alert => alert.ScanResults)
@@ -70,8 +73,14 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             .HasIndex(setting => setting.Kind)
             .IsUnique();
 
-        builder.Entity<PushSubscriptionRecord>()
-            .HasIndex(subscription => subscription.Endpoint)
+        builder.Entity<MobileDevice>()
+            .HasIndex(device => device.Token)
             .IsUnique();
+
+        builder.Entity<MobileDevice>()
+            .HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(device => device.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

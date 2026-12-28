@@ -1,0 +1,35 @@
+import 'package:flight_scanner/api.dart';
+import 'package:flight_scanner/models.dart';
+
+const tokens = {'tokenType': 'Bearer', 'accessToken': 'access', 'expiresIn': 3600, 'refreshToken': 'refresh'};
+
+class MemoryStore implements SecureStore {
+  MemoryStore([Map<String, String>? values]) : _values = {...?values};
+  final Map<String, String> _values;
+
+  @override
+  Future<String?> read(String key) async => _values[key];
+
+  @override
+  Future<void> write(String key, String? value) async =>
+      value == null ? _values.remove(key) : _values[key] = value;
+}
+
+/// March 2027 with day 23 the cheapest.
+final marchJson = {
+  'year': 2027,
+  'month': 3,
+  'indicative': false,
+  'fares': [
+    for (var day = 1; day <= 31; day++)
+      {
+        'departDate': '2027-03-${'$day'.padLeft(2, '0')}',
+        'returnDate': isoDate(DateTime(2027, 3, day + 7)),
+        'price': day == 23 ? 1231 : 13170 + day,
+        'currency': 'MAD',
+        'isLow': day == 23,
+      }
+  ],
+};
+
+final march = FareCalendar.fromJson(marchJson);

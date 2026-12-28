@@ -2,6 +2,7 @@
 @attribute [Authorize(Roles = "Admin")]
 @using FlightScanner.Features.Localization
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject AuthenticationStateProvider AuthStateProvider
 
 <PageTitle>@UiText.T("ReminderSettings")</PageTitle>
 
@@ -10,6 +11,14 @@
 @if (Saved)
 {
     <div class="alert alert-success">@UiText.T("ReminderSettingsSaved")</div>
+}
+@if (Error == "FirebaseKeyInvalid")
+{
+    <div class="alert alert-danger">@UiText.T("FirebaseKeyInvalid")</div>
+}
+@if (Test is "Sent" or "NoDevices" or "Failed")
+{
+    <div class="alert @(Test == "Sent" ? "alert-success" : "alert-warning")">@UiText.T($"Push{Test}")</div>
 }
 
 <form method="post" action="/admin/reminders/save">
@@ -33,10 +42,10 @@
                 </span>
             </label>
             <label class="channel-toggle">
-                <input class="form-check-input" type="checkbox" name="webPushEnabled" value="true" checked="@webPushEnabled" />
+                <input class="form-check-input" type="checkbox" name="pushEnabled" value="true" checked="@pushEnabled" />
                 <span>
                     <strong>@UiText.T("MobileNotification")</strong>
-                    <small>@UiText.T("UseBrowserPush")</small>
+                    <small>@UiText.T("UseAppPush")</small>
                 </span>
             </label>
         </div>
@@ -60,28 +69,42 @@
 
         <section class="tool-surface">
             <h2>@UiText.T("MobileNotification")</h2>
-            <label class="form-label">@UiText.T("VapidPublicKey")</label>
-            <textarea class="form-control code-box" name="vapidPublicKey">@webPush.PublicKey</textarea>
-            <label class="form-label mt-3">@UiText.T("VapidPrivateKey")</label>
-            <textarea class="form-control code-box" name="vapidPrivateKey">@webPush.PrivateKey</textarea>
-            <label class="form-label mt-3">@UiText.T("Subject")</label>
-            <input class="form-control" name="vapidSubject" value="@webPush.Subject" />
+            <p class="settings-note">@UiText.T("FirebaseHelp")</p>
+            <label class="form-label" for="firebase-key">@UiText.T("FirebaseServiceAccount")</label>
+            <textarea id="firebase-key" class="form-control code-box" name="firebaseServiceAccount" autocomplete="off" spellcheck="false" placeholder="@UiText.T(hasFirebaseKey ? "FirebaseKeySaved" : "FirebaseKeyPlaceholder")"></textarea>
+            @if (hasFirebaseKey)
+            {
+                <label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="clearFirebaseServiceAccount" value="true" /> @UiText.T("FirebaseRemoveKey")</label>
+            }
+            <p class="settings-note mt-3">@string.Format(UiText.T("FirebaseDeviceCount"), deviceCount)</p>
+            <button type="submit" class="btn btn-outline-secondary" form="test-push-form">@UiText.T("SendTestPush")</button>
         </section>
     </div>
 
     <button type="submit" class="btn btn-primary mt-3">@UiText.T("SaveReminderSettings")</button>
 </form>
 
+<form id="test-push-form" method="post" action="/admin/reminders/test-push">
+    <AntiforgeryToken />
+</form>
+
 @code {
     private readonly System.Text.Json.JsonSerializerOptions jsonOptions = new(System.Text.Json.JsonSerializerDefaults.Web) { WriteIndented = true };
     private WhatsAppOptions whatsApp = new();
-    private WebPushOptions webPush = new();
+    private bool hasFirebaseKey;
+    private int deviceCount;
     private bool emailEnabled;
     private bool whatsAppEnabled;
-    private bool webPushEnabled;
+    private bool pushEnabled;
 
     [Parameter, SupplyParameterFromQuery(Name = "saved")]
     public bool Saved { get; set; }
+
+    [Parameter, SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    [Parameter, SupplyParameterFromQuery(Name = "test")]
+    public string? Test { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -89,7 +112,10 @@
         var settings = await db.IntegrationSettings.AsNoTracking().ToListAsync();
         (_, emailEnabled) = Read<EmailOptions>(settings, IntegrationKind.Email);
         (whatsApp, whatsAppEnabled) = Read<WhatsAppOptions>(settings, IntegrationKind.WhatsApp);
-        (webPush, webPushEnabled) = Read<WebPushOptions>(settings, IntegrationKind.WebPush);
+        (var firebase, pushEnabled) = Read<FirebaseOptions>(settings, IntegrationKind.Firebase);
+        hasFirebaseKey = !string.IsNullOrWhiteSpace(firebase.ServiceAccountJson);
+        var userId = (await AuthStateProvider.GetAuthenticationStateAsync()).User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        deviceCount = await db.MobileDevices.CountAsync(device => device.UserId == userId);
     }
 
     private (T Options, bool Enabled) Read<T>(List<IntegrationSetting> settings, IntegrationKind kind) where T : new()

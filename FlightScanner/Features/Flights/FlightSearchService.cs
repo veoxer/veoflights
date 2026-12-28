@@ -6,21 +6,33 @@ using System.Text.Json;
 using FlightScanner.Data;
 using FlightScanner.Features.Integrations;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace FlightScanner.Features.Flights;
 
 public interface IFlightSearchService
 {
     Task<IReadOnlyList<FlightOffer>> SearchAsync(FlightSearchQuery query, CancellationToken cancellationToken = default);
+    Task<FareCalendar> GetMonthCalendarAsync(FlightSearchQuery query, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SerpApiQuota>> GetQuotaAsync(CancellationToken cancellationToken = default);
     Task<FlightOffer?> GetReturnFlightAsync(string departureToken, string currency, string? departureId = null, string? arrivalId = null, DateOnly? outboundDate = null, DateOnly? returnDate = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<FlightOffer>> GetReturnFlightsAsync(string departureToken, string currency, string? departureId = null, string? arrivalId = null, DateOnly? outboundDate = null, DateOnly? returnDate = null, CancellationToken cancellationToken = default);
     IReadOnlyList<AirlineSearchLink> GetAirlineSearchLinks(FlightSearchQuery query);
 }
 
-public sealed class FlightSearchService(
+public enum FlightSearchFailureReason { NotConfigured, ProviderError }
+
+public sealed class FlightSearchUnavailableException(FlightSearchFailureReason reason, string message) : Exception(message)
+{
+    public FlightSearchFailureReason Reason { get; } = reason;
+}
+
+public sealed partial class FlightSearchService(
     IDbContextFactory<ApplicationDbContext> dbFactory,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
+    IMemoryCache memoryCache,
+    ITravelpayoutsDiscoveryService travelpayouts,
     ILogger<FlightSearchService> logger) : IFlightSearchService
 {
     private const int SerpApiMaxOffers = 20;
@@ -29,6 +41,7 @@ public sealed class FlightSearchService(
     private const string GoogleFlightsProvider = "SerpApiGoogleFlights";
     private const string FreebaseIdentifierType = "FreebaseId";
     private static readonly TimeSpan OfferCacheDuration = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan CalendarCacheDuration = TimeSpan.FromHours(1);
     private static int serpApiKeyCursor;
     private static readonly ConcurrentDictionary<string, Lazy<Task<FlightOfferCacheEntry>>> SearchOfferCache = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, Lazy<Task<FlightOfferCacheEntry>>> ReturnOfferCache = new(StringComparer.Ordinal);
@@ -90,33 +103,32 @@ public sealed class FlightSearchService(
 
     private async Task<IReadOnlyList<FlightOffer>> SearchCoreAsync(FlightSearchQuery query, CancellationToken cancellationToken)
     {
-        if (UseDummyFlightData())
+        if (query.FlexibleDates)
         {
-            return BuildDummyOffers(query, false);
+            // A month search costs one calendar request; only its cheapest day is then searched in full.
+            var calendar = await GetMonthCalendarAsync(query, cancellationToken);
+            return calendar.Cheapest is { } cheapest
+                ? await SearchAsync(ForCalendarDay(query, cheapest), cancellationToken)
+                : [];
         }
 
-        if (!query.FlexibleDates)
-        {
-            return await TrySearchConfiguredProviderAsync(query, cancellationToken);
-        }
-
-        var concreteQueries = ExpandFlexibleQueries(query).ToList();
-        if (concreteQueries.Count == 0)
-        {
-            return [];
-        }
-
-        var offers = new List<FlightOffer>();
-        foreach (var concreteQuery in concreteQueries)
-        {
-            offers.AddRange(await TrySearchConfiguredProviderAsync(concreteQuery, cancellationToken));
-        }
-
-        return offers
-            .OrderBy(offer => offer.Price)
-            .Take(SerpApiMaxOffers)
-            .ToList();
+        return UseDummyFlightData()
+            ? BuildDummyOffers(query, false)
+            : await TrySearchConfiguredProviderAsync(query, cancellationToken);
     }
+
+    public static FlightSearchQuery ForCalendarDay(FlightSearchQuery query, CalendarFare fare) => query with
+    {
+        DepartFrom = fare.DepartDate,
+        DepartTo = fare.DepartDate,
+        ReturnFrom = fare.ReturnDate,
+        ReturnTo = fare.ReturnDate,
+        FlexibleDates = false,
+        FlexibleYear = null,
+        FlexibleMonth = null,
+        FlexibleDepartureDay = null,
+        FlexibleStayDays = null
+    };
 
     public async Task<FlightOffer?> GetReturnFlightAsync(string departureToken, string currency, string? departureId = null, string? arrivalId = null, DateOnly? outboundDate = null, DateOnly? returnDate = null, CancellationToken cancellationToken = default)
     {
@@ -161,8 +173,21 @@ public sealed class FlightSearchService(
             return [];
         }
 
-        var client = httpClientFactory.CreateClient("serpapi");
-        return await FetchSerpApiReturnOffersAsync(client, apiKeys, departureToken, departureId, arrivalId, outboundDate, returnDate, currency, cancellationToken);
+        try
+        {
+            using var document = await SendSerpApiAsync(
+                apiKeys,
+                apiKey => BuildSerpApiReturnUrl(apiKey, departureToken, departureId, arrivalId, outboundDate, returnDate, currency),
+                cancellationToken);
+            return ParseSerpApiOffers(document.RootElement, null, null, null, "Return")
+                .OrderBy(offer => offer.Price)
+                .Take(SerpApiMaxOffers)
+                .ToList();
+        }
+        catch (FlightSearchUnavailableException)
+        {
+            return [];
+        }
     }
 
     public IReadOnlyList<AirlineSearchLink> GetAirlineSearchLinks(FlightSearchQuery query)
@@ -427,7 +452,7 @@ public sealed class FlightSearchService(
 
         if (setting is null || string.IsNullOrWhiteSpace(setting.SettingsJson))
         {
-            return [];
+            throw new FlightSearchUnavailableException(FlightSearchFailureReason.NotConfigured, "No flight provider is configured.");
         }
 
         var options = JsonSerializer.Deserialize<FlightProviderOptions>(setting.SettingsJson, JsonOptions()) ?? new();
@@ -439,7 +464,7 @@ public sealed class FlightSearchService(
 
         if (string.IsNullOrWhiteSpace(options.EndpointUrl) || string.IsNullOrWhiteSpace(options.BodyTemplate))
         {
-            return [];
+            throw new FlightSearchUnavailableException(FlightSearchFailureReason.NotConfigured, "The flight provider is missing its endpoint or request template.");
         }
 
         try
@@ -486,7 +511,7 @@ public sealed class FlightSearchService(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Custom flight provider search failed.");
-            return [];
+            throw new FlightSearchUnavailableException(FlightSearchFailureReason.ProviderError, "The flight provider could not complete the search.");
         }
     }
 
@@ -495,7 +520,7 @@ public sealed class FlightSearchService(
         var apiKeys = GetSerpApiApiKeys(options);
         if (apiKeys.Count == 0)
         {
-            return [];
+            throw new FlightSearchUnavailableException(FlightSearchFailureReason.NotConfigured, "No SerpApi key is configured.");
         }
 
         var origin = await ResolveSerpApiLocationIdAsync(query.OriginType, query.Origin, cancellationToken);
@@ -506,167 +531,11 @@ public sealed class FlightSearchService(
             return [];
         }
 
-        var client = httpClientFactory.CreateClient("serpapi");
-        foreach (var apiKey in OrderSerpApiApiKeys(apiKeys))
-        {
-            try
-            {
-                var requestUrl = BuildSerpApiUrl(query, apiKey, origin, destination);
-                using var request = new HttpRequestMessage(HttpMethod.Get, requestUrl);
-
-                using var response = await client.SendAsync(request, cancellationToken);
-                if (!response.IsSuccessStatusCode)
-                {
-                    logger.LogWarning("SerpApi Google Flights search failed with status {StatusCode} for key {ApiKey}. Trying next key if available.", response.StatusCode, MaskApiKey(apiKey));
-                    continue;
-                }                                                                         
-
-                using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-                if (document.RootElement.TryGetProperty("error", out var error))
-                {
-                    logger.LogWarning("SerpApi Google Flights returned an error for key {ApiKey}: {Error}. Trying next key if available.", MaskApiKey(apiKey), error.GetString());
-                    continue;
-                }
-
-                var departureOffers = ParseSerpApiOffers(document.RootElement, query, origin, destination)
-                    .OrderBy(offer => offer.Price)
-                    .Take(SerpApiMaxOffers)
-                    .ToList();
-                return departureOffers;
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "SerpApi Google Flights search failed for key {ApiKey}. Trying next key if available.", MaskApiKey(apiKey));
-            }
-        }
-
-        return [];
-    }
-
-    private async Task<IReadOnlyList<FlightOffer>> BuildRoundTripOffersAsync(
-        HttpClient client,
-        IReadOnlyList<string> apiKeys,
-        IReadOnlyList<FlightOffer> departureOffers,
-        IReadOnlyList<FlightOffer> returnEligibleDepartures,
-        string departureId,
-        string arrivalId,
-        string currency,
-        CancellationToken cancellationToken)
-    {
-        var offers = new List<FlightOffer>(departureOffers);
-        var returnEligibleByToken = returnEligibleDepartures
-            .Where(offer => !string.IsNullOrWhiteSpace(offer.DepartureToken))
-            .GroupBy(offer => offer.DepartureToken!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-
-        foreach (var departure in returnEligibleByToken.Values)
-        {
-            var returnOptions = await FetchSerpApiReturnOffersAsync(client, apiKeys, departure.DepartureToken!, departureId, arrivalId, departure.DepartDate, departure.ReturnDate, currency, cancellationToken);
-            offers.AddRange(returnOptions.Select(returnOffer => CloneOffer(
-                returnOffer,
-                resultKind: "Return",
-                parentDepartureToken: departure.DepartureToken,
-                componentPrice: returnOffer.Price)));
-        }
-
-        return offers
-            .Where(offer => !offer.ResultKind.Equals("Return", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(offer.ParentDepartureToken))
-            .GroupBy(BuildOfferDedupeKey, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.OrderBy(offer => offer.Price).First())
-            .OrderBy(offer => offer.ResultKind.Equals("Return", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
-            .ThenBy(offer => offer.Price)
-            .Take(SerpApiMaxOffers * 2)
+        using var document = await SendSerpApiAsync(apiKeys, apiKey => BuildSerpApiUrl(query, apiKey, origin, destination), cancellationToken);
+        return ParseSerpApiOffers(document.RootElement, query, origin, destination)
+            .OrderBy(offer => offer.Price)
+            .Take(SerpApiMaxOffers)
             .ToList();
-    }
-
-    private async Task<IReadOnlyList<FlightOffer>> FetchSerpApiReturnOffersAsync(
-        HttpClient client,
-        IReadOnlyList<string> apiKeys,
-        string departureToken,
-        string? departureId,
-        string? arrivalId,
-        DateOnly? outboundDate,
-        DateOnly? returnDate,
-        string currency,
-        CancellationToken cancellationToken)
-    {
-        foreach (var apiKey in OrderSerpApiApiKeys(apiKeys))
-        {
-            try
-            {
-                var requestUrl = BuildSerpApiReturnUrl(apiKey, departureToken, departureId, arrivalId, outboundDate, returnDate, currency);
-                using var request = new HttpRequestMessage(HttpMethod.Get, requestUrl);
-                using var response = await client.SendAsync(request, cancellationToken);
-                if (!response.IsSuccessStatusCode)
-                {
-                    logger.LogWarning("SerpApi Google Flights return details failed with status {StatusCode} for key {ApiKey}. Trying next key if available.", response.StatusCode, MaskApiKey(apiKey));
-                    continue;
-                }
-
-                using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-                if (document.RootElement.TryGetProperty("error", out var error))
-                {
-                    logger.LogWarning("SerpApi Google Flights return details returned an error for key {ApiKey}: {Error}. Trying next key if available.", MaskApiKey(apiKey), error.GetString());
-                    continue;
-                }
-
-                return ParseSerpApiOffers(document.RootElement, null, null, null, "Return")
-                    .OrderBy(offer => offer.Price)
-                    .Take(SerpApiMaxOffers)
-                    .ToList();
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "SerpApi Google Flights return details failed for key {ApiKey}. Trying next key if available.", MaskApiKey(apiKey));
-            }
-        }
-
-        return [];
-    }
-
-    private static IEnumerable<FlightSearchQuery> ExpandFlexibleQueries(FlightSearchQuery query)
-    {
-        if (!query.FlexibleDates)
-        {
-            yield return query;
-            yield break;
-        }
-
-        if (query.FlexibleYear is not { } year ||
-            query.FlexibleMonth is not { } month ||
-            query.FlexibleDepartureDay is not { } departureDay ||
-            year < 1900 ||
-            month is < 1 or > 12)
-        {
-            yield break;
-        }
-
-        var stayDays = Math.Clamp(query.FlexibleStayDays ?? 1, 1, 365);
-        var firstDay = new DateOnly(year, month, 1);
-        var daysInMonth = DateTime.DaysInMonth(year, month);
-        var isRoundTrip = query.ReturnFrom is not null;
-
-        for (var day = 1; day <= daysInMonth; day++)
-        {
-            var departDate = firstDay.AddDays(day - 1);
-            if (departDate.DayOfWeek != departureDay)
-            {
-                continue;
-            }
-
-            var returnDate = isRoundTrip
-                ? departDate.AddDays(stayDays)
-                : (DateOnly?)null;
-
-            yield return query with
-            {
-                DepartFrom = departDate,
-                DepartTo = departDate,
-                ReturnFrom = returnDate,
-                ReturnTo = returnDate,
-                FlexibleDates = false
-            };
-        }
     }
 
     private static IReadOnlyList<string> GetSerpApiApiKeys(FlightProviderOptions options)
@@ -1360,56 +1229,6 @@ public sealed class FlightSearchService(
                 ReadString(offer, "type") ?? (query?.ReturnFrom is null ? "One way" : "Round trip"),
                 legKind);
         }
-    }
-
-    private static IReadOnlyList<FlightOffer> ParseTopSerpApiDepartureOffersForReturnSearch(
-        JsonElement root,
-        FlightSearchQuery query,
-        string origin,
-        string destination)
-    {
-        var best = ParseSerpApiOfferElements(root, ReadSerpApiOfferArray(root, "best_flights"), query, origin, destination)
-            .OrderBy(offer => offer.Price)
-            .Where(offer => !string.IsNullOrWhiteSpace(offer.DepartureToken))
-            .Take(2)
-            .ToList();
-        if (best.Count > 0)
-        {
-            return best;
-        }
-
-        return ParseSerpApiOfferElements(root, ReadSerpApiOfferArray(root, "other_flights"), query, origin, destination)
-            .OrderBy(offer => offer.Price)
-            .Where(offer => !string.IsNullOrWhiteSpace(offer.DepartureToken))
-            .Take(2)
-            .ToList();
-    }
-
-    private static string BuildOfferDedupeKey(FlightOffer offer)
-    {
-        var segments = string.Join(";", offer.ItineraryLegs
-            .SelectMany(leg => leg.Segments)
-            .Select(segment => string.Join(":",
-                segment.DepartureAirport.Code,
-                FormatDedupeTime(segment.DepartureAirport.Time),
-                segment.ArrivalAirport.Code,
-                FormatDedupeTime(segment.ArrivalAirport.Time),
-                segment.FlightNumber)));
-        var departureToken = offer.ResultKind.Equals("Return", StringComparison.OrdinalIgnoreCase)
-            ? ""
-            : offer.DepartureToken ?? "";
-
-        return string.Join("|",
-            offer.ResultKind,
-            departureToken,
-            segments,
-            offer.Price.ToString("0.##", CultureInfo.InvariantCulture),
-            offer.Currency);
-    }
-
-    private static string FormatDedupeTime(DateTime? value)
-    {
-        return value?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) ?? "";
     }
 
     private static FlightOffer CloneOffer(

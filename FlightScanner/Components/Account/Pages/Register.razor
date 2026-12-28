@@ -18,15 +18,11 @@
 
 <PageTitle>@UiText.T("Register")</PageTitle>
 
-<h1>@UiText.T("Register")</h1>
-
-<div class="row">
-    <div class="col-lg-6">
+<div class="auth-card">
+    <h1>@UiText.T("CreateNewAccount")</h1>
         <StatusMessage Message="@Message" />
         <EditForm Model="Input" method="post" OnValidSubmit="RegisterUser" FormName="register">
             <DataAnnotationsValidator />
-            <h2>@UiText.T("CreateNewAccount")</h2>
-            <hr />
             <ValidationSummary class="text-danger" role="alert" />
             <div class="form-floating mb-3">
                 <InputText @bind-Value="Input.DisplayName" id="Input.DisplayName" class="form-control" autocomplete="name" aria-required="true" placeholder="@UiText.T("DisplayName")" />
@@ -50,13 +46,8 @@
             </div>
             <button type="submit" class="w-100 btn btn-lg btn-primary">@UiText.T("Register")</button>
         </EditForm>
-    </div>
-    <div class="col-lg-4 col-lg-offset-2">
-        <section>
-            <h3>@UiText.T("UseAnotherRegister")</h3>
-            <hr />
-            @* <ExternalLoginPicker /> *@
-        </section>
+    <div class="auth-links">
+        <a href="Account/Login">@UiText.T("AlreadyHaveAccount")</a>
     </div>
 </div>
 

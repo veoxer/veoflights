@@ -2,6 +2,7 @@
     var searchStateKey = "flightscanner.search.filters";
     var searchResultsKey = "flightscanner.search.results";
     var searchStateSaveTimer = null;
+    var chevronIcon = '<svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 
     function todayDate() {
         var now = new Date();
@@ -31,8 +32,11 @@
             date.getFullYear();
     }
 
-    var monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    var dayNames = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+    var pageLanguage = document.documentElement.lang || "en";
+    // 1 January 2024 was a Monday, so consecutive days from it name the week in the page's language.
+    var dayNames = [1, 2, 3, 4, 5, 6, 7].map(function (day) {
+        return new Date(2024, 0, day).toLocaleDateString(pageLanguage, { weekday: "short" });
+    });
     var currencies = [
         { code: "MAD", symbol: "د.م.", name: "Moroccan Dirham" },
         { code: "USD", symbol: "$", name: "US Dollar" },
@@ -122,7 +126,7 @@
         previous.textContent = "‹";
         var title = document.createElement("strong");
         title.className = "date-calendar-title";
-        title.textContent = monthNames[month.getMonth()] + " " + month.getFullYear();
+        title.textContent = month.toLocaleDateString(pageLanguage, { month: "long", year: "numeric" });
         var next = document.createElement("button");
         next.type = "button";
         next.className = "date-calendar-nav-button";
@@ -409,8 +413,8 @@
             }
             if (returnTimeField) {
                 returnTimeField.hidden = isOneWay;
-                returnTimeField.querySelectorAll("input").forEach(function (input) {
-                    input.disabled = isOneWay;
+                returnTimeField.querySelectorAll("select").forEach(function (select) {
+                    select.disabled = isOneWay;
                 });
             }
             syncDateMode(root);
@@ -524,7 +528,7 @@
             var button = document.createElement("button");
             button.type = "button";
             button.className = "custom-select-button";
-            button.innerHTML = "<span></span><i aria-hidden=\"true\">⌄</i>";
+            button.innerHTML = "<span></span>" + chevronIcon;
             var menu = document.createElement("div");
             menu.className = "custom-select-menu";
             menu.hidden = true;
@@ -536,7 +540,7 @@
                 search = document.createElement("input");
                 search.type = "search";
                 search.className = "custom-select-search";
-                search.placeholder = "Search";
+                search.placeholder = (document.querySelector(".search-submit") || {}).textContent || "";
                 menu.appendChild(search);
             }
 
@@ -776,146 +780,10 @@
         });
     }
 
-    function bindAlertTargets(root) {
-        var stack = root.querySelector("[data-alert-targets]");
-        if (!stack || stack.dataset.boundTargets === "true") {
-            return;
-        }
-
-        stack.dataset.boundTargets = "true";
-        var addButton = stack.querySelector("[data-target-add]");
-        var countInput = stack.querySelector("[data-target-filter-count]");
-        var filters = Array.prototype.slice.call(stack.querySelectorAll("[data-target-filter]"));
-
-        function visibleFilters() {
-            return filters.filter(function (filter) {
-                return !filter.hidden;
-            });
-        }
-
-        function syncOptions() {
-            var visible = visibleFilters();
-            var selected = visible.map(function (filter) {
-                return filter.querySelector("select").value;
-            });
-
-            visible.forEach(function (filter) {
-                var select = filter.querySelector("select");
-                Array.prototype.forEach.call(select.options, function (option) {
-                    option.disabled = option.value !== select.value && selected.indexOf(option.value) >= 0;
-                });
-                select.dispatchEvent(new Event("customselectrefresh"));
-            });
-
-            filters.forEach(function (filter) {
-                var input = filter.querySelector("input");
-                if (input) {
-                    input.setCustomValidity("");
-                }
-            });
-
-            filters.forEach(function (filter) {
-                var remove = filter.querySelector("[data-target-remove]");
-                if (remove) {
-                    remove.hidden = visible.length <= 1 || filter.hidden;
-                }
-            });
-
-            if (addButton) {
-                addButton.hidden = visible.length >= filters.length;
-            }
-            if (countInput) {
-                countInput.value = String(visible.length);
-            }
-        }
-
-        function activateFilter(filter) {
-            filter.hidden = false;
-            var select = filter.querySelector("select");
-            var used = visibleFilters().map(function (item) {
-                return item === filter ? "" : item.querySelector("select").value;
-            });
-            Array.prototype.some.call(select.options, function (option) {
-                if (used.indexOf(option.value) < 0) {
-                    select.value = option.value;
-                    return true;
-                }
-
-                return false;
-            });
-            filter.querySelector("input").focus();
-            syncOptions();
-        }
-
-        if (addButton) {
-            addButton.addEventListener("click", function () {
-                var hidden = filters.find(function (filter) {
-                    return filter.hidden;
-                });
-                if (hidden) {
-                    activateFilter(hidden);
-                }
-            });
-        }
-
-        filters.forEach(function (filter) {
-            var select = filter.querySelector("select");
-            var input = filter.querySelector("input");
-            var remove = filter.querySelector("[data-target-remove]");
-
-            select.addEventListener("change", syncOptions);
-            input.addEventListener("input", function () {
-                input.setCustomValidity("");
-            });
-            if (remove) {
-                remove.addEventListener("click", function () {
-                    if (visibleFilters().length <= 1) {
-                        return;
-                    }
-
-                    input.value = "";
-                    filter.hidden = true;
-                    syncOptions();
-                });
-            }
-        });
-
-        syncOptions();
-    }
-
     function clearAlertTargetValidity(root) {
         root.querySelectorAll("[data-target-filter] input").forEach(function (input) {
             input.setCustomValidity("");
         });
-    }
-
-    function validateAlertTargets(root) {
-        var stack = root.querySelector("[data-alert-targets]");
-        if (!stack) {
-            return true;
-        }
-
-        var message = stack.getAttribute("data-alert-target-required") || "Enter a target price before saving an alert.";
-        var invalid = null;
-        Array.prototype.slice.call(stack.querySelectorAll("[data-target-filter]")).forEach(function (filter) {
-            if (filter.hidden || invalid) {
-                return;
-            }
-
-            var input = filter.querySelector("input");
-            var value = input ? Number(input.value) : 0;
-            if (!input || !input.value || !Number.isFinite(value) || value <= 0) {
-                invalid = input;
-            }
-        });
-
-        if (!invalid) {
-            return true;
-        }
-
-        invalid.setCustomValidity(message);
-        invalid.reportValidity();
-        return false;
     }
 
     function priceAlertLimitMessage(openButton) {
@@ -1304,19 +1172,6 @@
         return false;
     }
 
-    function cabinText(value) {
-        switch (value) {
-            case "PremiumEconomy":
-                return "Premium economy";
-            case "Business":
-                return "Business";
-            case "First":
-                return "First";
-            default:
-                return "Economy";
-        }
-    }
-
     function bindTravellerPanel(root) {
         var toggle = root.querySelector("[data-traveller-toggle]");
         var panel = root.querySelector("[data-traveller-panel]");
@@ -1341,8 +1196,8 @@
 
         function updateSummary() {
             var total = count("adults") + count("children");
-            var noun = total === 1 ? "traveller" : "travellers";
-            summary.textContent = total + " " + noun + ", " + cabinText(cabin.value);
+            var noun = toggle.getAttribute(total === 1 ? "data-traveller-one" : "data-traveller-many");
+            summary.textContent = total + " " + noun + ", " + cabin.options[cabin.selectedIndex].textContent;
         }
 
         toggle.addEventListener("click", function () {
@@ -1407,7 +1262,7 @@
             return "--:--";
         }
 
-        return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        return date.toLocaleTimeString(pageLanguage, { hour: "numeric", minute: "2-digit" });
     }
 
     function airportLabel(airport) {
@@ -1431,43 +1286,11 @@
             .replace(/'/g, "&#39;");
     }
 
-    function airlineLogoCode(airline) {
-        var trimmed = String(airline || "").trim();
-        if (/^[a-z0-9]{2,3}$/i.test(trimmed)) {
-            return trimmed.toUpperCase();
-        }
-
-        var known = {
-            "american airlines": "AA",
-            "delta air lines": "DL",
-            "united airlines": "UA",
-            "british airways": "BA",
-            "lufthansa": "LH",
-            "air france": "AF",
-            "klm": "KL",
-            "iberia": "IB",
-            "royal air maroc": "AT",
-            "emirates": "EK",
-            "qatar airways": "QR",
-            "turkish airlines": "TK",
-            "easyjet": "U2",
-            "ryanair": "FR"
-        };
-        var normalized = trimmed.toLowerCase();
-        if (known[normalized]) {
-            return known[normalized];
-        }
-
-        var compact = trimmed.replace(/[^a-z0-9]/gi, "").slice(0, 2).toUpperCase();
-        return (compact || "XX").padEnd(2, "X");
-    }
+    var airlineCodes = { "american airlines": "AA", "delta air lines": "DL", "united airlines": "UA", "british airways": "BA", "lufthansa": "LH", "air france": "AF", "klm": "KL", "iberia": "IB", "royal air maroc": "AT", "emirates": "EK", "qatar airways": "QR", "turkish airlines": "TK", "easyjet": "U2", "ryanair": "FR", "transavia": "HV", "vueling": "VY", "air arabia": "G9" };
 
     function airlineLogoUrl(offer) {
-        if (offer && offer.airlineLogoUrl) {
-            return offer.airlineLogoUrl;
-        }
-
-        return "https://images.kiwi.com/airlines/64/" + encodeURIComponent(airlineLogoCode(offer && offer.airline)) + ".png";
+        var code = airlineCodes[String(offer.airline || "").trim().toLowerCase()];
+        return offer.airlineLogoUrl || (code ? "https://images.kiwi.com/airlines/64/" + code + ".png" : "");
     }
 
     function airlineInitials(airline) {
@@ -1478,65 +1301,6 @@
 
         var compact = String(airline || "A").replace(/[^a-z0-9]/gi, "");
         return compact.slice(0, 2).toUpperCase() || "A";
-    }
-
-    function renderReturnLeg(details, offer) {
-        var leg = offer && offer.itineraryLegs && offer.itineraryLegs.length ? offer.itineraryLegs[0] : null;
-        if (!leg) {
-            details.innerHTML = '<div class="flight-leg-heading"><div><strong>' +
-                escapeHtml(details.closest("[data-flight-result]").dataset.returnTitle) +
-                '</strong><span>' + escapeHtml(details.closest("[data-flight-result]").dataset.errorText) + '</span></div></div>';
-            return;
-        }
-
-        var result = details.closest("[data-flight-result]");
-        var durationLabel = result.dataset.durationLabel || "Travel time";
-        var layoverLabel = result.dataset.layoverLabel || "Layover";
-        var co2Label = result.dataset.co2Label || "kg CO2e";
-        var html = '<div class="flight-leg-heading"><div><strong>' +
-            escapeHtml(result.dataset.returnTitle || "Return flight") +
-            '</strong><span>' + escapeHtml(leg.date || "") + '</span></div><span>' +
-            escapeHtml(durationLabel) + ': ' + escapeHtml(formatDurationValue(leg.duration)) + '</span></div><div class="flight-timeline">';
-
-        (leg.segments || []).forEach(function (segment, index) {
-            html += '<div class="flight-segment"><div class="timeline-rail"><span></span><i></i><span></span></div><div class="segment-main">' +
-                '<div class="segment-airports"><strong>' + formatSegmentTime(segment.departureAirport && segment.departureAirport.time) +
-                '</strong><span>' + escapeHtml(airportLabel(segment.departureAirport)) +
-                '</span><strong>' + formatSegmentTime(segment.arrivalAirport && segment.arrivalAirport.time) +
-                '</strong><span>' + escapeHtml(airportLabel(segment.arrivalAirport)) + '</span></div>' +
-                '<div class="segment-meta"><span>' + escapeHtml(formatDurationValue(segment.duration)) + '</span><span>' + escapeHtml(segment.airline || "") + '</span>';
-
-            [segment.travelClass, segment.airplane, segment.flightNumber].forEach(function (value) {
-                if (value) {
-                    html += '<span>' + escapeHtml(value) + '</span>';
-                }
-            });
-            html += '</div>';
-
-            if (segment.extensions && segment.extensions.length) {
-                html += '<div class="flight-tags">';
-                segment.extensions.slice(0, 4).forEach(function (item) {
-                    html += '<span>' + escapeHtml(item) + '</span>';
-                });
-                html += '</div>';
-            }
-
-            html += '</div></div>';
-            if (leg.layovers && leg.layovers[index]) {
-                var layover = leg.layovers[index];
-                html += '<div class="layover-row"><span>' + escapeHtml(layoverLabel) + ': ' + escapeHtml(formatDurationValue(layover.duration)) +
-                    '</span><strong>' + escapeHtml(layover.name || "") + escapeHtml(layover.code ? " (" + layover.code + ")" : "") + '</strong></div>';
-            }
-        });
-
-        html += '</div>';
-        if (offer.carbonEmissionsGrams) {
-            html += '<div class="flight-detail-side"><span>' +
-                escapeHtml(result.dataset.emissionsLabel || "Emissions estimate") + ': ' +
-                escapeHtml(kilogramsFromGrams(offer.carbonEmissionsGrams)) + ' ' + escapeHtml(co2Label) + '</span></div>';
-        }
-
-        details.innerHTML = html;
     }
 
     function returnOptionsUrl(result) {
@@ -1553,26 +1317,38 @@
             "&returnDate=" + encodeURIComponent(returnDate);
     }
 
+    function formatShortDate(value) {
+        var date = new Date(String(value).slice(0, 10) + "T00:00:00");
+        return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(pageLanguage, { weekday: "short", day: "numeric", month: "short" });
+    }
+
+    function renderRouteTrack(leg, offer, result) {
+        var segments = (leg && leg.segments) || [];
+        var first = segments.length ? segments[0].departureAirport : null;
+        var last = segments.length ? segments[segments.length - 1].arrivalAirport : null;
+        var stops = Number(offer.stops) || 0;
+        var stopsText = stops === 0 ? result.dataset.directLabel : stops + " " + (stops === 1 ? result.dataset.stopLabel : result.dataset.stopsLabel);
+        return '<div class="route-track"><span><strong>' + formatSegmentTime(first && first.time) + '</strong><span>' +
+            escapeHtml((first && first.code) || offer.origin) + '</span></span><span class="track-line"><span>' +
+            escapeHtml(formatDurationValue(offer.duration)) + '</span><i></i><span>' + escapeHtml(stopsText) +
+            '</span></span><span><strong>' + formatSegmentTime(last && last.time) + '</strong><span>' +
+            escapeHtml((last && last.code) || offer.destination) + '</span></span></div>';
+    }
+
     function renderReturnOptionCard(offer, result) {
         var leg = offer && offer.itineraryLegs && offer.itineraryLegs.length ? offer.itineraryLegs[0] : null;
         var currency = offer.currency || result.getAttribute("data-currency") || "MAD";
-        var symbol = result.getAttribute("data-price-symbol") || "";
         var logoUrl = airlineLogoUrl(offer);
         var initials = airlineInitials(offer && offer.airline);
-        var route = leg && leg.segments && leg.segments.length
-            ? airportLabel(leg.segments[0].departureAirport) + " to " + airportLabel(leg.segments[leg.segments.length - 1].arrivalAirport)
-            : (offer.origin || "") + " to " + (offer.destination || "");
         var html = '<details class="result-card itinerary-result return-option-card" data-return-option><summary class="result-summary">' +
             '<div class="airline-identity"><span class="airline-logo-fallback">' + escapeHtml(initials) +
-            '</span><img class="airline-logo" src="' + escapeHtml(logoUrl) + '" alt="" loading="lazy" onload="this.previousElementSibling.hidden=true" onerror="this.hidden=true" /><span><strong>' +
-            escapeHtml(offer.airline || result.dataset.returnTitle || "Return flight") +
-            ' ' + escapeHtml(offer.flightNumber || "") +
-            '</strong><span>' + escapeHtml(offer.provider || "") + '</span></span></div><div><strong>' +
-            escapeHtml(symbol) + ' ' + escapeHtml(offer.price || "") + ' ' + escapeHtml(currency) +
-            '</strong><span>' + escapeHtml(result.dataset.returnTitle || "Return flight") + '</span></div><div><strong>' +
-            escapeHtml(offer.departDate || "") + '</strong><span>' + escapeHtml(route) +
-            '</span></div><div><strong>' + escapeHtml(offer.stops || 0) + '</strong><span>' +
-            escapeHtml(formatDurationValue(offer.duration)) + '</span></div><span class="expand-chevron" aria-hidden="true">⌄</span></summary>';
+            '</span>' + (logoUrl ? '<img class="airline-logo" src="' + escapeHtml(logoUrl) + '" alt="" loading="lazy" onload="this.previousElementSibling.hidden=true" onerror="this.hidden=true" />' : "") + '<span><strong>' +
+            escapeHtml(offer.airline || result.dataset.returnTitle) + '</strong><span>' +
+            escapeHtml([offer.flightNumber, leg && leg.date ? formatShortDate(leg.date) : ""].filter(Boolean).join(" · ")) + '</span></span></div>' +
+            renderRouteTrack(leg, offer, result) +
+            '<div class="result-price"><strong>' + escapeHtml(Math.round(Number(offer.price) || 0).toLocaleString(pageLanguage)) +
+            ' <small>' + escapeHtml(currency) + '</small></strong><span>' + escapeHtml(result.dataset.totalLabel || "") +
+            '</span></div><span class="expand-chevron" aria-hidden="true">' + chevronIcon + '</span></summary>';
 
         if (!leg) {
             return html + '<div class="itinerary-details"><p>' + escapeHtml(result.dataset.errorText || "Return flight details unavailable") + '</p></div></details>';
@@ -1580,7 +1356,7 @@
 
         html += '<div class="itinerary-details"><section class="flight-leg"><div class="flight-leg-heading"><div><strong>' +
             escapeHtml(result.dataset.returnTitle || "Return flight") +
-            '</strong><span>' + escapeHtml(leg.date || "") + '</span></div><span>' +
+            '</strong><span>' + escapeHtml(leg.date ? formatShortDate(leg.date) : "") + '</span></div><span>' +
             escapeHtml(result.dataset.durationLabel || "Travel time") + ': ' +
             escapeHtml(formatDurationValue(leg.duration)) + '</span></div><div class="flight-timeline">';
 
@@ -1623,7 +1399,7 @@
             return !child.classList.contains("expand-chevron");
         });
         return '<div class="return-departure-grid">' + cells.slice(0, 4).map(function (cell) {
-            return '<div>' + cell.innerHTML + '</div>';
+            return '<div class="' + cell.className + '">' + cell.innerHTML + '</div>';
         }).join("") + '</div>';
     }
 
@@ -1717,7 +1493,7 @@
         }
 
         if (subtitle) {
-            subtitle.textContent = result.getAttribute("data-return-arrival-id") + " · " + (returnDate || "");
+            subtitle.textContent = result.getAttribute("data-return-arrival-id") + " → " + result.getAttribute("data-return-departure-id") + " · " + formatShortDate(returnDate);
         }
         if (departure) {
             departure.innerHTML = renderDepartureSnapshot(result);
@@ -1730,7 +1506,7 @@
         }
         if (status) {
             status.hidden = false;
-            status.innerHTML = '<span class="search-loading-spinner" aria-hidden="true"></span><strong>' +
+            status.innerHTML = '<span class="spinner" aria-hidden="true"></span><strong>' +
                 escapeHtml(result.dataset.loadingText || "Loading return flight") + '</strong>';
         }
         modal.hidden = false;
@@ -1921,6 +1697,7 @@
         var tabs = source.querySelector("[data-result-tabs]");
         var activeKind = "Departure";
         var page = 1;
+        var sortControl = source.querySelector("[data-results-sort]");
 
         function cards() {
             return Array.prototype.slice.call(grid.querySelectorAll("[data-flight-result]"));
@@ -1946,6 +1723,18 @@
         }
 
         function render(animate) {
+            if (sortControl) {
+                var sortField = sortControl.value;
+                var ordered = cards().sort(function (left, right) {
+                    var key = sortField === "duration" ? "resultDuration" :
+                        sortField === "stops" ? "resultStops" :
+                            sortField === "departure" ? "resultDeparture" : "resultPrice";
+                    var leftValue = key === "resultDeparture" ? Date.parse(left.dataset[key] || "") : Number(left.dataset[key]);
+                    var rightValue = key === "resultDeparture" ? Date.parse(right.dataset[key] || "") : Number(right.dataset[key]);
+                    return (leftValue - rightValue) || (Number(left.dataset.resultPrice) - Number(right.dataset.resultPrice));
+                });
+                ordered.forEach(function (item) { grid.appendChild(item); });
+            }
             var allItems = cards();
             var items = activeCards();
             var size = selectedPageSize();
@@ -2015,6 +1804,12 @@
                 render(true);
             });
         });
+        if (sortControl) {
+            sortControl.addEventListener("change", function () {
+                page = 1;
+                render(false);
+            });
+        }
         controls.forEach(function (control) {
             var previous = control.querySelector("[data-results-prev]");
             var next = control.querySelector("[data-results-next]");
@@ -2086,7 +1881,7 @@
                 root.querySelectorAll("[name='" + CSS.escape(key) + "']").forEach(function (field) {
                     if (field.type === "checkbox") {
                         field.checked = String(data[key]).split(",").indexOf(field.value) >= 0;
-                    } else {
+                    } else if (field.tagName !== "SELECT" || Array.prototype.some.call(field.options, function (option) { return option.value === data[key]; })) {
                         field.value = data[key];
                     }
                 });
